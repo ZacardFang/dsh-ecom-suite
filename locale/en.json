@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "E-commerce suite",
+    "description": "Generates e-commerce product image suites (white-background, selling-point, scene, close-up, size-chart, A+ detail images) from product photos, using user-configured DeepSeek + MiniMax models.",
+    "detail": "docs/DETAIL.md"
+  }
+}

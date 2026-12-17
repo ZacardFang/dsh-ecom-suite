@@ -1,0 +1,7 @@
+- insert:
+    - id: ecom-suite
+      name: '@zacardfang/dsh-ecom-suite'
+      inject:
+        - tools
+        - attachments
+      config: {}

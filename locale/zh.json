@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "电商套图",
+    "description": "从商品图生成跨境电商套图（白底图、卖点图、场景图、特写图、尺寸图、A+ 详情图），使用用户配置的 DeepSeek + MiniMax 模型。",
+    "detail": "docs/DETAIL.md"
+  }
+}

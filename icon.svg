@@ -1,0 +1,18 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- E-commerce suite: one shopping bag whose face carries a picture glyph (sun + mountains).
+       Single dominant subject = e-commerce bag; inner glyph = product image set. 36x36, transparent, no tile. -->
+  <path d="M12.7 14.4V11.3C12.7 8.37 15.07 6 18 6C20.93 6 23.3 8.37 23.3 11.3V14.4" stroke="url(#ecom_suite_bag_handle)" stroke-width="2.7" stroke-linecap="round"/>
+  <rect x="6.2" y="12.3" width="23.6" height="18.3" rx="4.3" fill="url(#ecom_suite_bag_body)"/>
+  <circle cx="24.1" cy="18.7" r="1.8" fill="#FFFFFF"/>
+  <path d="M9.65 27.05L14.9 20.8C15.35 20.26 16.18 20.26 16.63 20.8L20.3 25.2L21.9 23.6C22.33 23.17 23.02 23.17 23.45 23.6L26.75 27.05H9.65Z" fill="#FFFFFF"/>
+  <defs>
+    <linearGradient id="ecom_suite_bag_handle" x1="12.7" y1="6" x2="23.3" y2="14.4" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6FCBFF"/>
+      <stop offset="1" stop-color="#4E8BE4"/>
+    </linearGradient>
+    <linearGradient id="ecom_suite_bag_body" x1="8" y1="12.3" x2="29" y2="30.6" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE"/>
+      <stop offset="1" stop-color="#3F77D8"/>
+    </linearGradient>
+  </defs>
+</svg>

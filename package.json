@@ -1,0 +1,58 @@
+{
+  "name": "@zacardfang/dsh-ecom-suite",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "E-commerce product image suite workbench and agent tools (DeepSeek + MiniMax)",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ZacardFang/dsh-ecom-suite.git"
+  },
+  "homepage": "https://github.com/ZacardFang/dsh-ecom-suite#readme",
+  "bugs": {
+    "url": "https://github.com/ZacardFang/dsh-ecom-suite/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "scripts",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "tests",
+    "README.md"
+  ],
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.20.1",
+    "sharp": "^0.34.4"
+  },
+  "engines": {
+    "dsh": "0.3.0-rc.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "scripts": {
+    "test:pipeline": "node tests/mock-pipeline-test.mjs"
+  }
+}
