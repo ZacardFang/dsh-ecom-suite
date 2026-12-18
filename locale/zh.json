@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "电商套图",
-    "description": "从商品图生成跨境电商套图（白底图、卖点图、场景图、特写图、尺寸图、A+ 详情图），使用用户配置的 DeepSeek + MiniMax 模型。",
-    "detail": "docs/DETAIL.md"
+    "description": "用商品图和商品信息，一次生成白底、卖点、场景、特写、尺寸、详情与 A+ 整套电商图片。内置 14 个平台与自定义平台的规范、品牌风格和合规改写，支持通义万相、豆包 Seedream、腾讯混元、MiniMax 等图像模型。打开侧边栏「电商套图」即可使用，也可在对话中调用 ecom_suite_* 工具。",
+    "detail": "docs/DETAIL.zh.md"
   }
 }

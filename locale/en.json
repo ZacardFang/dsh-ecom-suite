@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "E-commerce suite",
-    "description": "Generates e-commerce product image suites (white-background, selling-point, scene, close-up, size-chart, A+ detail images) from product photos, using user-configured DeepSeek + MiniMax models.",
+    "description": "Turn product photos and product details into a complete e-commerce image set — white background, selling point, lifestyle, close-up, size chart, detail and A+ images — with built-in rules for 14 marketplaces and custom platforms, brand presets, and compliance rewrites. Supports MiniMax, Alibaba Wan, Volcengine Seedream and Tencent Hunyuan image models. Open “电商套图” in the sidebar, or call the ecom_suite_* tools from chat.",
     "detail": "docs/DETAIL.md"
   }
 }
