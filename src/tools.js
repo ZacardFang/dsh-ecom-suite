@@ -140,7 +140,7 @@ export function createGenerateTool(suite) {
       'sellPoint without explicit points first extracts selling points from productInfo with the built-in DeepSeek LLM.',
       'The task runs in the background; the result returns a taskId — poll ecom_suite_status at intervals of at least 10 seconds until status is completed/partial/failed.',
       'Images are saved under ecom-suite/<taskId>/ in the session workspace and attached for preview.',
-      'Requires a configured MiniMax API key; each image is billed per success and can take minutes.',
+      'Uses the configured image capability model; each image is billed per success and can take minutes. Configure providers in the plugin model settings page.',
     ].join('\n'),
     parameters: {
       type: 'object',
@@ -253,7 +253,7 @@ export function createGenerateTool(suite) {
           type: { type: 'string' },
           itemCount: { type: 'number' },
           points: { type: 'array', items: { type: 'string' } },
-          estimatedCostCny: { type: 'number', description: 'Estimated cost in CNY from MiniMax reference pricing (actual billed by tokens).' },
+          estimatedCostCny: { type: 'number', description: 'Estimated cost in CNY when the selected image model has a known reference price.' },
           estimatedCostNote: { type: 'string' },
         },
         required: ['taskId', 'status', 'type', 'itemCount'],
@@ -403,7 +403,6 @@ export function createGenerateTool(suite) {
         refs,
         items,
         cwd,
-        model: args.model,
         platform: platformKey,
         language,
         brand,
@@ -459,7 +458,7 @@ export function createPlanTool(suite) {
     name: 'ecom_suite_plan',
     host: 'independent',
     description: [
-      'Extract structured selling points from product info with the built-in DeepSeek LLM (no image generation, no MiniMax cost).',
+      'Extract structured selling points from product info with the configured text model (no image generation cost).',
       'Returns up to 8 points with title, description and visual suggestion; pass them to ecom_suite_generate (type sellPoint) or edit them first.',
     ].join('\n'),
     parameters: {

@@ -125,6 +125,136 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function modelRouteKey(route) {
+      return route && route.provider && route.model ? route.provider + '::' + route.model : ''
+    }
+
+    function ModelSettings({ onSaved }) {
+      const [data, setData] = React.useState(null)
+      const [draft, setDraft] = React.useState({})
+      const [error, setError] = React.useState('')
+      const [notice, setNotice] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [refreshing, setRefreshing] = React.useState(false)
+
+      const adopt = React.useCallback((next) => {
+        setData(next)
+        const values = {}
+        for (const cap of next.capabilities || []) values[cap.id] = modelRouteKey(cap.value)
+        setDraft(values)
+      }, [])
+
+      const load = React.useCallback(async (refresh) => {
+        try {
+          const next = await api('/models' + (refresh ? '?refresh=1' : ''))
+          adopt(next)
+          if (refresh) setNotice('模型列表已刷新')
+        } catch (e) {
+          setError(String(e.message || e))
+        }
+      }, [adopt])
+
+      React.useEffect(() => { load(false) }, [load])
+
+      async function save() {
+        setError(''); setNotice('')
+        if (!data?.capabilities) return
+        try {
+          setBusy(true)
+          const models = {}
+          for (const cap of data.capabilities) {
+            const raw = String(draft[cap.id] || '')
+            const separator = raw.indexOf('::')
+            if (separator < 0) throw new Error('请为「' + cap.label + '」选择一个模型。')
+            models[cap.id] = { provider: raw.slice(0, separator), model: raw.slice(separator + 2) }
+          }
+          const next = await api('/models', { method: 'POST', body: { models } })
+          adopt(next)
+          setNotice('已保存并生效：新任务会使用所选模型，运行中的任务保持原选择。')
+          if (onSaved) onSaved()
+        } catch (e) {
+          setError(String(e.message || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      async function refreshModels() {
+        setError(''); setNotice(''); setRefreshing(true)
+        try { await load(true) } finally { setRefreshing(false) }
+      }
+
+      function optionGroups(cap) {
+        return cap.options || []
+      }
+
+      function hasDraftOption(cap) {
+        const raw = draft[cap.id] || ''
+        if (!raw) return false
+        return optionGroups(cap).some((group) => group.models.some((model) => group.provider + '::' + model.id === raw))
+      }
+
+      return h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto', padding: '16px 20px' } },
+        h('div', { style: { maxWidth: 880 } },
+          h('div', { className: 'ecs-section-title', style: { fontSize: 15 } }, '模型设置'),
+          h('div', { className: 'ecs-muted', style: { marginBottom: 14, lineHeight: 1.7 } },
+            '按能力选择模型：文本与视觉来自 DSH 模型页已配置的模型，图像来自插件支持的图像模型。保存后新任务立即生效；运行中的任务保持启动时的选择。模型密钥仍在 DSH 凭据或环境变量中配置，本页不保存明文密钥。'),
+          !data ? h('div', { className: 'ecs-empty' }, '正在读取可用模型…') : null,
+          data?.warnings?.length ? data.warnings.map((warning, index) =>
+            h('div', { key: index, className: 'ecs-err', style: { marginBottom: 6 } }, '提示：' + warning)) : null,
+          data ? (data.capabilities || []).map((cap) =>
+            h('div', { key: cap.id, className: 'ecs-section' },
+              h('div', { style: { fontWeight: 600, marginBottom: 2 } }, cap.label),
+              h('div', { className: 'ecs-muted', style: { marginBottom: 4 } }, cap.description),
+              h('div', { className: 'ecs-muted', style: { marginBottom: 6 } }, '要求：' + cap.requirement),
+              h('select', {
+                className: 'ecs-select',
+                value: draft[cap.id] || '',
+                onChange: (e) => { const value = e.target.value; setDraft((prev) => ({ ...prev, [cap.id]: value })); setNotice(''); setError('') },
+                'aria-label': cap.label,
+              },
+                h('option', { value: '' }, '请选择模型'),
+                draft[cap.id] && !hasDraftOption(cap)
+                  ? h('option', { value: draft[cap.id] }, '当前选择不可用：' + draft[cap.id].replace('::', ' / '))
+                  : null,
+                optionGroups(cap).map((group) =>
+                  h('optgroup', { key: group.provider, label: group.label },
+                    group.models.map((model) => {
+                      const key = group.provider + '::' + model.id
+                      const label = model.name && model.name !== model.id ? model.name + '（' + model.id + '）' : model.id
+                      return h('option', { key, value: key, title: model.description || undefined }, label)
+                    }),
+                  ),
+                ),
+              ),
+              draft[cap.id] && !hasDraftOption(cap)
+                ? h('div', { className: 'ecs-err', style: { marginTop: 4 } }, '当前选择的模型已不在可用列表中，请重新选择后再保存。')
+                : null,
+              cap.id === 'image'
+                ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 } },
+                    optionGroups(cap).map((group) =>
+                      h('span', { key: group.provider, className: 'ecs-pill', title: group.credentialKey },
+                        group.label + '：' + (group.credentialReady ? '密钥已配置' : '未配置 ' + group.credentialKey)),
+                    ),
+                  )
+                : null,
+            ),
+          ) : null,
+          data ? h('div', { className: 'ecs-muted', style: { marginTop: 12, lineHeight: 1.7 } },
+            '提示：视觉能力只列出在 DSH 模型页声明了图片输入的模型；如刚在 DSH 模型页新增模型，请点击「刷新模型列表」。') : null,
+          error ? h('div', { className: 'ecs-err', style: { marginTop: 10 } }, error) : null,
+          notice ? h('div', { className: 'ecs-ok', style: { marginTop: 10 } }, notice) : null,
+          data && !data.editable
+            ? h('div', { className: 'ecs-err', style: { marginTop: 8 } }, data.editableIssue || '当前环境不支持在页面保存模型配置。')
+            : null,
+          h('div', { style: { display: 'flex', gap: 10, marginTop: 14, paddingBottom: 20 } },
+            h('button', { className: 'ecs-btn primary', disabled: busy || refreshing || !data || !data.editable, onClick: save }, busy ? '保存中…' : '保存并应用'),
+            h('button', { className: 'ecs-btn', disabled: busy || refreshing, onClick: refreshModels }, refreshing ? '刷新中…' : '刷新模型列表'),
+          ),
+        ),
+      )
+    }
+
     function Workbench() {
       const [tab, setTab] = useState('create')
       const [state, setState] = useState(null)
@@ -1031,13 +1161,16 @@ window.__ModuleLoader__.load({
         h('style', null, CSS),
         h('div', { className: 'ecs-head' },
           h('div', { className: 'ecs-title' }, '电商套图工作台'),
-          h('span', { className: 'ecs-muted' }, state ? ('模型 ' + state.settings.imageModel + ' / 规划 ' + state.settings.planningModel) : ''),
+          h('span', { className: 'ecs-muted' }, state
+            ? ('图像 ' + state.settings.imageModel + ' · 文本 ' + state.settings.planningModel + ' · 视觉 ' + state.settings.visionModel)
+            : ''),
           h('div', { className: 'ecs-tabs' },
             tabButton('create', '套图制作'),
             tabButton('brands', '品牌库'),
             tabButton('words', '合规词库'),
             tabButton('materials', '排版素材'),
             tabButton('history', '历史记录'),
+            tabButton('models', '模型设置'),
           ),
         ),
         loadError ? h('div', { className: 'ecs-err', style: { padding: '8px 18px' } }, '加载失败：' + loadError) : null,
@@ -1045,7 +1178,8 @@ window.__ModuleLoader__.load({
           : tab === 'brands' ? renderBrands()
           : tab === 'words' ? renderWords()
           : tab === 'materials' ? renderMaterials()
-          : renderHistory(),
+          : tab === 'history' ? renderHistory()
+          : h(ModelSettings, { onSaved: refresh }),
         previewImage ? h('div', {
           style: { position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 },
           onClick: () => setPreviewImage(null),

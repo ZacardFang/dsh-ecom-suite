@@ -6,13 +6,16 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLATFORMS, PLATFORM_KEYS } from './platforms.js'
 import { normalizeBrandGene, primaryColor } from './brand.js'
-import { listSystemLayouts, extractLayoutTerm } from './materials.js'
+import { listSystemLayouts } from './materials.js'
 import { detectPlatform, parseProductLink } from './linkparser.js'
 import { categoryChoices } from './category.js'
 import { validateAspectRatio, validatePixelSize } from './size.js'
 import { validateGenerationConfig, validateOutput } from '../platform-kit/index.js'
 import { MINIMAX_PRICING, PRICING_NOTE, estimateTaskCost } from './pricing.js'
 import { packageTask } from './zip.js'
+import { CAPABILITIES, CAPABILITY_IDS, normalizeSelection, sameRoute } from './models.js'
+import { IMAGE_PROVIDERS } from './image-catalog.js'
+import { resolveCredential } from './credentials.js'
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const WORKBENCH_DIR = path.join(PLUGIN_ROOT, 'workspace')
@@ -89,6 +92,7 @@ export function createWorkbench(ctx, suite, store, options = {}) {
         type: run.type,
         language: run.language,
         model: run.model,
+        models: run.models,
         imageCount: run.imageCount ?? 0,
         createdAt: run.createdAt,
         outputs: (run.outputs ?? []).map((output) => ({
@@ -101,10 +105,12 @@ export function createWorkbench(ctx, suite, store, options = {}) {
       pricing: { models: MINIMAX_PRICING, note: PRICING_NOTE },
       settings: {
         imageModel: suite.settings.imageModel,
-        imageFastModel: suite.settings.imageFastModel,
+        imageProvider: suite.settings.imageProvider,
         visionModel: suite.settings.visionModel,
+        visionProvider: suite.settings.visionProvider,
         planningProvider: suite.settings.planningProvider,
         planningModel: suite.settings.planningModel,
+        models: suite.modelSelection(),
         concurrency: suite.settings.concurrency,
         brandColor: primaryColor({}),
       },
@@ -332,6 +338,157 @@ export function createWorkbench(ctx, suite, store, options = {}) {
     }
   }
 
+  function getService(name) {
+    return ctx.get?.(name) ?? ctx[name]
+  }
+
+  function httpError(message, statusCode = 400) {
+    const error = new Error(message)
+    error.statusCode = statusCode
+    return error
+  }
+
+  let dshCatalogCache = null
+
+  function isDshModelEligible(capabilityId, model) {
+    if (capabilityId === 'vision') {
+      return Array.isArray(model.inputModalities) && model.inputModalities.includes('image')
+    }
+    // Text is the default for chat models whose provider does not report
+    // modality metadata; explicitly non-text models stay out.
+    return !Array.isArray(model.inputModalities) || model.inputModalities.includes('text')
+  }
+
+  async function readDshCatalog(force = false) {
+    if (!force && dshCatalogCache && Date.now() - dshCatalogCache.at < 15000) return dshCatalogCache.value
+    const llm = getService('llm')
+    const value = { providers: [], warnings: [] }
+    if (!llm?.listProviders || !llm?.listModels) {
+      value.warnings.push('DSH LLM 服务不可用，无法读取已配置的文本/视觉模型。')
+      dshCatalogCache = { at: Date.now(), value }
+      return value
+    }
+    let rawProviders = []
+    try {
+      rawProviders = llm.listProviders() ?? []
+    } catch (error) {
+      value.warnings.push('读取 DSH 模型提供商失败：' + String(error?.message ?? error))
+    }
+    value.providers = await Promise.all(rawProviders.map(async (provider) => {
+      const id = typeof provider === 'string' ? provider : provider.id
+      const label = typeof provider === 'string' ? provider : (provider.name ?? provider.id)
+      try {
+        const models = await withTimeout(llm.listModels(id), 8000, 'listModels(' + id + ')')
+        return {
+          id,
+          label,
+          models: (Array.isArray(models) ? models : []).map((model) => ({
+            id: model.id,
+            name: model.name ?? model.id,
+            description: model.description ?? '',
+            inputModalities: Array.isArray(model.inputModalities) ? [...model.inputModalities] : null,
+          })),
+        }
+      } catch (error) {
+        value.warnings.push(`读取 ${label} 的模型列表失败：${String(error?.message ?? error)}`)
+        return { id, label, models: [], error: true }
+      }
+    }))
+    dshCatalogCache = { at: Date.now(), value }
+    return value
+  }
+
+  function dshOptionsFor(capabilityId, catalog) {
+    return catalog.providers
+      .map((provider) => ({
+        provider: provider.id,
+        label: provider.label,
+        models: provider.models
+          .filter((model) => isDshModelEligible(capabilityId, model))
+          .map((model) => ({
+            id: model.id,
+            name: model.name,
+            description: model.description,
+            inputModalities: model.inputModalities,
+          })),
+      }))
+      .filter((group) => group.models.length > 0)
+  }
+
+  async function imageOptions() {
+    const groups = []
+    for (const provider of IMAGE_PROVIDERS) {
+      const credential = await resolveCredential(
+        { credentials: getService('credentials'), env: process.env },
+        provider.credentialKey,
+      )
+      groups.push({
+        provider: provider.id,
+        label: provider.label,
+        credentialKey: provider.credentialKey,
+        credentialReady: Boolean(credential.value),
+        credentialSource: credential.source,
+        models: provider.models.map((model) => ({
+          id: model.id,
+          name: model.name,
+          description: model.description,
+        })),
+      })
+    }
+    return groups
+  }
+
+  async function describeModelSettings(force = false) {
+    const catalog = await readDshCatalog(force)
+    const current = suite.modelSelection()
+    const capabilities = []
+    for (const definition of CAPABILITIES) {
+      const options = definition.backend === 'image'
+        ? await imageOptions()
+        : dshOptionsFor(definition.id, catalog)
+      const value = current[definition.id]
+      const valid = Boolean(value && options.some((group) =>
+        group.provider === value.provider && group.models.some((model) => model.id === value.model)))
+      capabilities.push({ ...definition, value, valid, options })
+    }
+    const editor = getService('configEditor')
+    const editable = Boolean(ctx.fiber?.entry && typeof editor?.edit === 'function')
+    return {
+      capabilities,
+      editable,
+      editableIssue: editable ? '' : '当前运行环境没有可用的插件配置编辑器；请改用插件配置页编辑。',
+      warnings: catalog.warnings,
+    }
+  }
+
+  async function saveModelSettings(body) {
+    const source = body?.models && typeof body.models === 'object' ? body.models : body
+    const selected = normalizeSelection(source)
+    const missing = CAPABILITY_IDS.filter((id) => !selected[id])
+    if (missing.length) {
+      throw httpError('请为文本模型、视觉理解和图像生成分别选择一个模型。')
+    }
+    const detail = await describeModelSettings(true)
+    const current = suite.modelSelection()
+    for (const info of detail.capabilities) {
+      const chosen = selected[info.id]
+      const found = info.options.some((group) =>
+        group.provider === chosen.provider && group.models.some((model) => model.id === chosen.model))
+      // An unchanged legacy/current value may be kept so an unrelated slot can
+      // still be fixed while one provider is temporarily unavailable.
+      if (!found && !sameRoute(chosen, current[info.id])) {
+        throw httpError(`${info.label}：所选模型不在当前可用列表中，请重新选择。`)
+      }
+    }
+    const entry = ctx.fiber?.entry
+    const editor = getService('configEditor')
+    if (!entry || typeof editor?.edit !== 'function') {
+      throw httpError('无法保存模型配置：' + detail.editableIssue, 409)
+    }
+    await editor.edit(entry, (currentRaw) => ({ ...(currentRaw ?? {}), models: selected }))
+    return describeModelSettings(true)
+  }
+
   async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const route = url.pathname
@@ -367,6 +524,13 @@ export function createWorkbench(ctx, suite, store, options = {}) {
           return json(res, 200, { ok: true, taskId })
         }
         return json(res, 400, { error: '未知操作。' })
+      }
+      if (route === `${ROUTE_PREFIX}/models` && req.method === 'GET') {
+        return json(res, 200, await describeModelSettings(url.searchParams.has('refresh')))
+      }
+      if (route === `${ROUTE_PREFIX}/models` && req.method === 'POST') {
+        const result = await saveModelSettings(await readBody(req))
+        return json(res, 200, { ok: true, ...result })
       }
       if (route === `${ROUTE_PREFIX}/generate` && req.method === 'POST') {
         return json(res, 200, await generate(await readBody(req)))
@@ -437,13 +601,7 @@ export function createWorkbench(ctx, suite, store, options = {}) {
         const dataUrl = `data:image/${ext};base64,${bytes.toString('base64')}`
         let analysis
         try {
-          analysis = await extractLayoutTerm({
-            credentials: ctx.get?.('credentials') ?? ctx.credentials,
-            env: process.env,
-            baseUrl: suite.settings.minimaxBaseUrl,
-            model: suite.settings.visionModel,
-            image: dataUrl,
-          })
+          analysis = await suite.analyzeLayout({ image: dataUrl })
         } catch (error) {
           analysis = { ok: false, reason: String(error?.message ?? error) }
         }
@@ -549,7 +707,7 @@ export function createWorkbench(ctx, suite, store, options = {}) {
       }
       return json(res, 404, { error: 'Unknown workbench route.' })
     } catch (error) {
-      return json(res, 500, { error: String(error?.message ?? error) })
+      return json(res, Number(error?.statusCode) || 500, { error: String(error?.message ?? error) })
     }
   }
 
@@ -558,6 +716,17 @@ export function createWorkbench(ctx, suite, store, options = {}) {
     routePrefix: ROUTE_PREFIX,
     handle,
   }
+}
+
+function withTimeout(promise, ms, label) {
+  let timer
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label + ' timed out after ' + ms + 'ms')), ms)
+      if (typeof timer.unref === 'function') timer.unref()
+    }),
+  ]).finally(() => clearTimeout(timer))
 }
 
 function variantsOf(body) {

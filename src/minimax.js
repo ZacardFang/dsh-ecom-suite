@@ -6,6 +6,7 @@
  * - Server waits up to 600 s; clients should use a timeout of at least 600 s and max_retries=0.
  * - data[] always has n items; per-item `error` marks failure. HTTP 200 means at least one success.
  */
+import { resolveCredential } from './credentials.js'
 
 export const IMAGE_EDIT_TIMEOUT_MS = 600_000
 
@@ -16,17 +17,7 @@ export const IMAGE_EDIT_TIMEOUT_MS = 600_000
  * unwrapped; passing the promise itself would send "Bearer [object Promise]".
  */
 export async function resolveApiKey({ credentials, env } = {}) {
-  if (credentials?.resolve) {
-    try {
-      const hit = await credentials.resolve('MINIMAX_API_KEY')
-      const value = typeof hit === 'string' ? hit : hit?.value
-      if (typeof value === 'string' && value.trim()) return value.trim()
-    } catch {
-      // Fall through to the environment variable.
-    }
-  }
-  const fromEnv = env?.MINIMAX_API_KEY
-  return typeof fromEnv === 'string' && fromEnv.trim() ? fromEnv.trim() : null
+  return (await resolveCredential({ credentials, env }, 'MINIMAX_API_KEY')).value
 }
 
 export function toDataUrl(bytes, mediaType) {

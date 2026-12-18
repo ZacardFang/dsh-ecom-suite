@@ -3,7 +3,10 @@
 // text fallback and manual override. Categories differ per platform, matching
 // the competitor's behavior (an office chair is Home & Living on Shopee and
 // Furniture on Ozon).
-import { minimaxChat, resolveVisionKey } from './minimax-chat.js'
+//
+// Vision runs through DSH's llm service (an auxiliary model call, not an
+// agent turn) so any DSH-configured model declaring image input can be used.
+import { saveImageSourceAsAttachment, streamTextWithRoutes } from './llm-routes.js'
 
 /** Seed level-1 categories per platform (subset; users can override). */
 export const CATEGORY_SEEDS = {
@@ -79,60 +82,66 @@ export function candidatesFor(platform) {
 }
 
 export async function recognizeCategory({
-  credentials,
-  env,
-  baseUrl,
-  model,
+  llm,
+  attachments,
+  routes,
   platform,
   images = [],
   productInfo = '',
   signal,
 }) {
   const candidates = candidatesFor(platform)
-  const apiKey = await resolveVisionKey({ credentials, env })
-  if (!apiKey) {
-    return {
-      ok: false,
-      reason: 'MiniMax API key is missing; set MINIMAX_API_KEY to enable vision-based category recognition.',
-      candidates,
-    }
-  }
   if (!images.length) {
     return { ok: false, reason: 'No product image available for recognition.', candidates }
   }
-  const prompt = [
-    `目标平台：${platform}`,
-    `候选一级类目：${candidates.join(' | ')}`,
-    productInfo ? `商品信息：${productInfo.slice(0, 600)}` : '',
-    '请从候选类目中选择最贴切的一项。',
-  ]
-    .filter(Boolean)
-    .join('\n')
-  const result = await minimaxChat({
-    baseUrl,
-    apiKey,
-    model,
-    prompt,
-    images,
-    maxTokens: 500,
-    signal,
-  })
-  const parsed = parseCategory(result.text)
-  if (!parsed?.categoryId || !candidates.includes(parsed.categoryId)) {
-    return {
-      ok: false,
-      reason: parsed?.reason ?? 'Model did not return a listed category.',
-      candidates,
-      raw: result.text.slice(0, 200),
+  try {
+    const refs = []
+    for (let index = 0; index < images.length; index += 1) {
+      refs.push(await saveImageSourceAsAttachment(attachments, images[index], `category-${index + 1}`))
     }
-  }
-  return {
-    ok: true,
-    categoryId: parsed.categoryId,
-    name: parsed.name || parsed.categoryId,
-    confidence: typeof parsed.confidence === 'number' ? parsed.confidence : null,
-    reason: parsed.reason ?? '',
-    candidates,
+    const prompt = [
+      `目标平台：${platform}`,
+      `候选一级类目：${candidates.join(' | ')}`,
+      productInfo ? `商品信息：${productInfo.slice(0, 600)}` : '',
+      '请结合参考图，从候选类目中选择最贴切的一项。',
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const result = await streamTextWithRoutes({
+      llm,
+      routes,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt },
+          ...refs.map((attachment) => ({ type: 'image', attachment })),
+        ],
+      }],
+      system: RECOGNIZE_SYSTEM,
+      temperature: 0.2,
+      maxTokens: 500,
+      signal,
+      label: 'Category recognition',
+    })
+    const parsed = parseCategory(result.text)
+    if (!parsed?.categoryId || !candidates.includes(parsed.categoryId)) {
+      return {
+        ok: false,
+        reason: parsed?.reason ?? 'Model did not return a listed category.',
+        candidates,
+        raw: result.text.slice(0, 200),
+      }
+    }
+    return {
+      ok: true,
+      categoryId: parsed.categoryId,
+      name: parsed.name || parsed.categoryId,
+      confidence: typeof parsed.confidence === 'number' ? parsed.confidence : null,
+      reason: parsed.reason ?? '',
+      candidates,
+    }
+  } catch (error) {
+    return { ok: false, reason: String(error?.message ?? error), candidates }
   }
 }
 

@@ -19,16 +19,31 @@ import z from '@deepseek-ai/schemastery'
 
 export const inject = ['tools', 'attachments', 'webServer']
 
-/** User-editable per-purpose model slots and runtime limits. */
+function modelRoute(description) {
+  return z.object({
+    provider: z.string().required().description('Provider id: a DSH provider id for text/vision, or a plugin image adapter id such as minimax-image.'),
+    model: z.string().required().description('Model id from that provider.'),
+  }).description(description)
+}
+
+/** User-editable per-capability model routes and runtime limits. */
 export const Config = z.object({
+  models: z.object({
+    text: modelRoute('Text capability: selling-point extraction, A+ storyboard, detail titles, sensitive-word rewrite (DSH provider/model).'),
+    vision: modelRoute('Vision capability: category recognition and layout-term extraction (DSH provider/model declaring image input).'),
+    image: modelRoute('Image capability: suite image generation/editing (plugin image adapter/model).'),
+  })
+    .default(undefined)
+    .volatile()
+    .description('Capability model selection maintained by the workbench Model settings page. Applies to new tasks immediately without remounting the plugin.'),
   minimaxBaseUrl: z.string().default('https://api.minimax.cn').description('MiniMax OpenAPI base URL.'),
-  imageModel: z.string().default('MiniMax-H3-Image').description('Image slot: suite generation model.'),
-  imageFastModel: z.string().default('MiniMax-H3-Image-Highspeed').description('Image slot: draft/preview model.'),
-  visionModel: z.string().default('DeepSeek-Flash').description('Vision slot: category recognition and layout-term extraction.'),
-  planningProvider: z.string().default('deepseek-account').description('Text planning LLM provider route (DSH built-in).'),
-  planningModel: z.string().default('deepseek-flash').description('Text planning model.'),
-  planningFallbackProvider: z.string().default('magpie').description('Fallback text planning provider route.'),
-  planningFallbackModel: z.string().default('opencode-go/glm-5.3-flash').description('Fallback text planning model.'),
+  imageModel: z.string().default('MiniMax-H3-Image').description('Deprecated legacy MiniMax image model. Used only when models.image is absent.'),
+  imageFastModel: z.string().default('MiniMax-H3-Image-Highspeed').description('Deprecated legacy field; not used by generation.'),
+  visionModel: z.string().default('DeepSeek-Flash').description('Deprecated legacy field. Vision now uses models.vision through the DSH LLM service.'),
+  planningProvider: z.string().default('deepseek-account').description('Deprecated legacy text provider. Used only when models.text is absent.'),
+  planningModel: z.string().default('deepseek-flash').description('Deprecated legacy text model. Used only when models.text is absent.'),
+  planningFallbackProvider: z.string().default('magpie').description('Deprecated legacy fallback text provider (legacy text config only).'),
+  planningFallbackModel: z.string().default('opencode-go/glm-5.3-flash').description('Deprecated legacy fallback text model (legacy text config only).'),
   concurrency: z.number().min(1).max(8).default(3).description('Per-task image concurrency (1-8).'),
   dataDir: z.string().description('Optional data directory for brand/word/material/history persistence.').required(false),
 })

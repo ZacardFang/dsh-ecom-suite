@@ -3,7 +3,7 @@
 // description of the composition), and later generations reuse that term.
 // Materials are grouped by kind: 'point' (selling-point / A+ layouts) and
 // 'size' (size-chart layouts), matching the competitor's separate pools.
-import { minimaxChat, resolveVisionKey } from './minimax-chat.js'
+import { saveImageSourceAsAttachment, streamTextWithRoutes } from './llm-routes.js'
 
 export const MATERIAL_KINDS = {
   point: { type: 10, label: 'A+/卖点排版' },
@@ -90,29 +90,37 @@ export function orientationOf(url) {
  * slot. The analysis is asynchronous in the competitor; here it completes
  * before the material is usable so a later generation never waits on it.
  */
-export async function extractLayoutTerm({ credentials, env, baseUrl, model, image, signal }) {
-  const apiKey = await resolveVisionKey({ credentials, env })
-  if (!apiKey) {
-    return { ok: false, reason: 'MiniMax API key is missing; set MINIMAX_API_KEY to analyze layout uploads.' }
-  }
-  const result = await minimaxChat({
-    baseUrl,
-    apiKey,
-    model,
-    prompt: '请分析这张排版参考图，提取可复用的排版描述。',
-    images: [image],
-    maxTokens: 600,
-    signal,
-  })
-  const parsed = parseJson(result.text)
-  if (!parsed?.layoutTerm) {
-    return { ok: false, reason: 'Layout analysis returned no usable description.', raw: result.text.slice(0, 200) }
-  }
-  return {
-    ok: true,
-    layoutTerm: String(parsed.layoutTerm).trim(),
-    orientation: typeof parsed.orientation === 'string' ? parsed.orientation.trim() : '',
-    structure: typeof parsed.structure === 'string' ? parsed.structure.trim() : '',
+export async function extractLayoutTerm({ llm, attachments, routes, image, signal }) {
+  try {
+    const attachment = await saveImageSourceAsAttachment(attachments, image, 'layout-reference')
+    const result = await streamTextWithRoutes({
+      llm,
+      routes,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: '请分析这张排版参考图，提取可复用的排版描述。' },
+          { type: 'image', attachment },
+        ],
+      }],
+      system: EXTRACT_SYSTEM,
+      temperature: 0.2,
+      maxTokens: 600,
+      signal,
+      label: 'Layout analysis',
+    })
+    const parsed = parseJson(result.text)
+    if (!parsed?.layoutTerm) {
+      return { ok: false, reason: 'Layout analysis returned no usable description.', raw: result.text.slice(0, 200) }
+    }
+    return {
+      ok: true,
+      layoutTerm: String(parsed.layoutTerm).trim(),
+      orientation: typeof parsed.orientation === 'string' ? parsed.orientation.trim() : '',
+      structure: typeof parsed.structure === 'string' ? parsed.structure.trim() : '',
+    }
+  } catch (error) {
+    return { ok: false, reason: String(error?.message ?? error) }
   }
 }
 

@@ -1,14 +1,18 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { IMAGE_EDIT_TIMEOUT_MS, minimaxImageEdit, resolveApiKey, toDataUrl } from './minimax.js'
+import { IMAGE_EDIT_TIMEOUT_MS, toDataUrl } from './minimax.js'
 import { extractPoints, planAPlusStory } from './planner.js'
 import { composite } from './compositor.js'
 import { brandPromptSection, normalizeBrandGene, primaryColor } from './brand.js'
 import { applyReplaceLibrary, matchWords, rewriteSensitive } from './words.js'
 import { PLATFORMS, resolveTypeForPlatform } from './platforms.js'
 import { candidatesFor, recognizeCategory } from './category.js'
-import { listSystemLayouts, layoutPromptSection } from './materials.js'
+import { listSystemLayouts, layoutPromptSection, extractLayoutTerm } from './materials.js'
 import { buildStylePrompt } from '../platform-kit/index.js'
+import { resolveCredential } from './credentials.js'
+import { normalizeRoute, resolveModelRoutes } from './models.js'
+import { findImageModel, findImageProvider } from './image-catalog.js'
+import { generateImageWithRoute } from './image-adapters.js'
 
 const MEDIA_BY_EXT = {
   '.jpg': 'image/jpeg',
@@ -115,16 +119,57 @@ export const IMAGE_TYPES = {
 }
 
 export function createSuite(ctx, config = {}, store = null) {
+  function readConfig(name) {
+    const value = config?.[name]
+    if (value && typeof value === 'object' && typeof value.get === 'function') return value.get()
+    return value
+  }
+
+  function legacyModelConfig() {
+    return {
+      planningProvider: readConfig('planningProvider'),
+      planningModel: readConfig('planningModel'),
+      planningFallbackProvider: readConfig('planningFallbackProvider'),
+      planningFallbackModel: readConfig('planningFallbackModel'),
+      imageModel: readConfig('imageModel'),
+    }
+  }
+
+  function readModelRoutes() {
+    return resolveModelRoutes({ models: readConfig('models'), legacy: legacyModelConfig() })
+  }
+
+  function currentModelSelection() {
+    const routes = readModelRoutes()
+    return {
+      text: { ...routes.text[0] },
+      vision: { ...routes.vision[0] },
+      image: { ...routes.image[0] },
+    }
+  }
+
+  function snapshotModelSelection(value) {
+    const current = currentModelSelection()
+    return {
+      text: normalizeRoute(value?.text) ?? current.text,
+      vision: normalizeRoute(value?.vision) ?? current.vision,
+      image: normalizeRoute(value?.image) ?? current.image,
+    }
+  }
+
+  // Getters keep a single source of truth for both old flat config fields and
+  // the new capability selection. Volatile config fields update in place, so
+  // reading them at operation start picks up a saved model page immediately.
   const settings = {
-    minimaxBaseUrl: config?.minimaxBaseUrl ?? 'https://api.minimax.cn',
-    imageModel: config?.imageModel ?? 'MiniMax-H3-Image',
-    imageFastModel: config?.imageFastModel ?? 'MiniMax-H3-Image-Highspeed',
-    visionModel: config?.visionModel ?? 'DeepSeek-Flash',
-    planningProvider: config?.planningProvider ?? 'deepseek-account',
-    planningModel: config?.planningModel ?? 'deepseek-flash',
-    planningFallbackProvider: config?.planningFallbackProvider ?? 'magpie',
-    planningFallbackModel: config?.planningFallbackModel ?? 'opencode-go/glm-5.3-flash',
-    concurrency: Math.min(8, Math.max(1, Number(config?.concurrency) || 3)),
+    get minimaxBaseUrl() { return readConfig('minimaxBaseUrl') ?? 'https://api.minimax.cn' },
+    get imageModel() { return readModelRoutes().image[0].model },
+    get imageProvider() { return readModelRoutes().image[0].provider },
+    get visionModel() { return readModelRoutes().vision[0].model },
+    get visionProvider() { return readModelRoutes().vision[0].provider },
+    get planningProvider() { return readModelRoutes().text[0].provider },
+    get planningModel() { return readModelRoutes().text[0].model },
+    get models() { return currentModelSelection() },
+    get concurrency() { return Math.min(8, Math.max(1, Number(readConfig('concurrency')) || 3)) },
   }
 
   const tasks = new Map()
@@ -148,6 +193,7 @@ export function createSuite(ctx, config = {}, store = null) {
       id: task.id,
       type: task.type,
       model: task.model,
+      models: task.models,
       platform: task.platform,
       language: task.language,
       createdAt: task.createdAt,
@@ -190,10 +236,7 @@ export function createSuite(ctx, config = {}, store = null) {
   }
 
   function planningAttempts() {
-    return [
-      { provider: settings.planningProvider, model: settings.planningModel },
-      { provider: settings.planningFallbackProvider, model: settings.planningFallbackModel },
-    ]
+    return readModelRoutes().text
   }
 
   async function planPoints({ productInfo, maxPoints, signal }) {
@@ -220,13 +263,23 @@ export function createSuite(ctx, config = {}, store = null) {
     const platformKey = PLATFORMS[platform] ? platform : 'Other'
     const refs = images?.length ? await resolveRefs(images, cwd) : []
     return recognizeCategory({
-      credentials: ctx.get?.('credentials') ?? ctx.credentials,
-      env: process.env,
-      baseUrl: settings.minimaxBaseUrl,
-      model: settings.visionModel,
+      llm: ctx.get?.('llm') ?? ctx.llm,
+      attachments: ctx.get?.('attachments') ?? ctx.attachments,
+      routes: readModelRoutes().vision,
       platform: platformKey,
       images: refs,
       productInfo,
+      signal,
+    })
+  }
+
+  /** Extract a layout term through the configured DSH vision route. */
+  async function analyzeLayout({ image, signal } = {}) {
+    return extractLayoutTerm({
+      llm: ctx.get?.('llm') ?? ctx.llm,
+      attachments: ctx.get?.('attachments') ?? ctx.attachments,
+      routes: readModelRoutes().vision,
+      image,
       signal,
     })
   }
@@ -354,17 +407,21 @@ export function createSuite(ctx, config = {}, store = null) {
     return { text: out, report }
   }
 
-  function startTask({ type, refs, items, cwd, model, platform, language, brand }) {
+  function startTask({ type, refs, items, cwd, platform, language, brand, models }) {
     let id
     do {
       id = `suite-${String(nextTaskId++).padStart(4, '0')}`
     } while (tasks.has(id) || persistedIds.has(id))
     const controller = new AbortController()
     controllers.set(id, controller)
+    // Freeze the effective choice for the whole task, including retries. A
+    // settings change applies to the next task, not to running work.
+    const snapshot = snapshotModelSelection(models)
     const task = {
       id,
       type,
-      model: model ?? settings.imageModel,
+      model: snapshot.image.model,
+      models: snapshot,
       platform: platform ?? 'Other',
       language: language ?? null,
       brand: brand ?? null,
@@ -382,10 +439,10 @@ export function createSuite(ctx, config = {}, store = null) {
         error: null,
       })),
     }
-    task._run = { refs, items, cwd, model: task.model }
+    task._run = { refs, items, cwd, imageRoute: { ...snapshot.image }, models: { ...snapshot } }
     tasks.set(id, task)
     persist(task)
-    void runTask(task, { refs, items, cwd, model: task.model, signal: controller.signal })
+    void runTask(task, { refs, items, cwd, imageRoute: snapshot.image, signal: controller.signal })
     return task
   }
 
@@ -460,12 +517,24 @@ export function createSuite(ctx, config = {}, store = null) {
     }
   }
 
-  async function runTask(task, { refs, items, cwd, model, signal }) {
-    const apiKey = await resolveApiKey({ credentials: ctx.get?.('credentials') ?? ctx.credentials, env: process.env })
+  async function runTask(task, { refs, items, cwd, imageRoute, signal }) {
+    const provider = findImageProvider(imageRoute.provider)
+    const modelInfo = findImageModel(imageRoute.provider, imageRoute.model)
+    if (!provider || !modelInfo) {
+      failAll(task, `不支持的图像模型：${imageRoute.provider} / ${imageRoute.model}。请在「模型设置」中重新选择。`)
+      return
+    }
+    const credential = await resolveCredential(
+      { credentials: ctx.get?.('credentials') ?? ctx.credentials, env: process.env },
+      provider.credentialKey,
+    )
+    const apiKey = credential.value
     if (!apiKey) {
-      const error = new Error('MiniMax API key is missing. Set the MINIMAX_API_KEY credential (Settings > Credentials) or the MINIMAX_API_KEY environment variable.')
-      error.code = 'ECOM_SUITE_NO_KEY'
-      failAll(task, error.message)
+      failAll(task, `${provider.label} 的 API Key 未配置：请设置 ${provider.credentialKey}（DSH 凭据或环境变量）后再生成。`)
+      return
+    }
+    if (refs.length > modelInfo.maxReferences) {
+      failAll(task, `${modelInfo.name} 最多支持 ${modelInfo.maxReferences} 张参考图，当前为 ${refs.length} 张。`)
       return
     }
     const outDir = path.join(cwd, 'ecom-suite', task.id)
@@ -486,10 +555,10 @@ export function createSuite(ctx, config = {}, store = null) {
         }
         record.status = 'running'
         try {
-          const result = await minimaxImageEdit({
-            baseUrl: settings.minimaxBaseUrl,
+          const result = await generateImageWithRoute({
+            providerId: imageRoute.provider,
+            modelId: imageRoute.model,
             apiKey,
-            model,
             prompt: item.prompt,
             images: refs,
             ...(item.size
@@ -498,6 +567,7 @@ export function createSuite(ctx, config = {}, store = null) {
                   aspectRatio: item.aspectRatio ?? (item.post?.kind === 'aPlusModule' ? '16:9' : '1:1'),
                   area: item.area ?? '2K',
                 }),
+            minimaxBaseUrl: settings.minimaxBaseUrl,
             signal,
           })
           if (result.usage) usageTotal = result.usage
@@ -508,9 +578,17 @@ export function createSuite(ctx, config = {}, store = null) {
           const response = await fetch(first.url, { signal })
           if (!response.ok) throw new Error(`download failed: HTTP ${response.status}`)
           const bytes = new Uint8Array(await response.arrayBuffer())
-          const isPng = result.outputFormat === 'png'
-          const mediaType = isPng ? 'image/png' : 'image/jpeg'
-          const file = path.join(outDir, `${String(index + 1).padStart(2, '0')}-${item.kind}.${isPng ? 'png' : 'jpg'}`)
+          const headerType = String(response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+          let mediaType = result.outputFormat === 'png'
+            ? 'image/png'
+            : ['jpeg', 'jpg'].includes(result.outputFormat)
+              ? 'image/jpeg'
+              : result.outputFormat === 'webp'
+                ? 'image/webp'
+                : headerType.startsWith('image/') ? headerType : null
+          if (!mediaType) mediaType = /\.png(?:[?#]|$)/i.test(first.url) ? 'image/png' : 'image/jpeg'
+          const ext = mediaType === 'image/png' ? 'png' : mediaType === 'image/webp' ? 'webp' : 'jpg'
+          const file = path.join(outDir, `${String(index + 1).padStart(2, '0')}-${item.kind}.${ext}`)
           await fs.writeFile(file, bytes)
           const dims = parseSizeLenient(first.size)
           const saveImage = (ctx.get?.('attachments') ?? ctx.attachments)?.saveImage
@@ -548,6 +626,7 @@ export function createSuite(ctx, config = {}, store = null) {
           type: task.type,
           language: task.language,
           model: task.model,
+          models: task.models,
           createdAt: task.createdAt,
           finishedAt: task.finishedAt,
           imageCount: task.items.reduce((total, item) => total + item.outputs.length, 0),
@@ -589,6 +668,7 @@ export function createSuite(ctx, config = {}, store = null) {
       id: task.id,
       type: task.type,
       model: task.model,
+      models: task.models,
       platform: task.platform,
       language: task.language,
       status: task.status,
@@ -633,9 +713,10 @@ export function createSuite(ctx, config = {}, store = null) {
       refs: task._run.refs,
       items: [spec],
       cwd: task._run.cwd,
-      model: task._run.model,
+      models: task.models,
       platform: task.platform,
       language: task.language,
+      brand: task.brand,
     })
     return { retryTaskId: single.id, originalTaskId: task.id, index: record.index, status: 'started' }
   }
@@ -657,10 +738,13 @@ export function createSuite(ctx, config = {}, store = null) {
     ctx,
     store,
     settings,
+    modelSelection: currentModelSelection,
+    modelRoutes: readModelRoutes,
     planPoints,
     planAPlusModules,
     applyCompliance,
     recognize,
+    analyzeLayout,
     resolveLayout,
     categoryCandidates: candidatesFor,
     platforms: PLATFORMS,

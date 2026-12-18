@@ -1,7 +1,7 @@
 // M4 tools: layout materials, product-link parsing, history, and download
 // packaging. Each operation is a Host service method so the workbench UI and
 // the agent tools share one implementation.
-import { MATERIAL_KINDS, SYSTEM_LAYOUTS, extractLayoutTerm, listSystemLayouts } from './materials.js'
+import { MATERIAL_KINDS, SYSTEM_LAYOUTS, listSystemLayouts } from './materials.js'
 import { detectPlatform, parseProductLink } from './linkparser.js'
 import { packageTask } from './zip.js'
 
@@ -66,14 +66,7 @@ export function createMaterialTool(suite, store) {
         const bytes = await readFile(imagePath)
         const mediaType = /\.png$/i.test(imagePath) ? 'image/png' : 'image/jpeg'
         const dataUrl = `data:${mediaType};base64,${bytes.toString('base64')}`
-        const analysis = await extractLayoutTerm({
-          credentials: suite.ctx.get?.('credentials') ?? suite.ctx.credentials,
-          env: process.env,
-          baseUrl: suite.settings.minimaxBaseUrl,
-          model: suite.settings.visionModel,
-          image: dataUrl,
-          signal: exec.signal,
-        })
+        const analysis = await suite.analyzeLayout({ image: dataUrl, signal: exec.signal })
         const record = {
           id: `mat-${Date.now().toString(36)}`,
           kind: args.kind,

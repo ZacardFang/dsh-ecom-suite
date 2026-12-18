@@ -1,8 +1,8 @@
 /**
  * L1 planning layer: structured selling-point extraction via the DSH built-in
  * LLM service (DeepSeek). Text planning needs no extra API key.
- * The vision slot (category recognition with images) lands in M3 via the
- * user-configured visionModel; extraction here is text-only by design.
+ * Vision calls (image input) use the separately configured vision capability
+ * through DSH's llm service; extraction here is text-only by design.
  */
 
 const EXTRACT_SYSTEM = [

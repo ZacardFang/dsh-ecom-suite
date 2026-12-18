@@ -76,7 +76,7 @@ export function createCategoryTool(suite) {
     name: 'ecom_suite_category',
     host: 'independent',
     description: [
-      'Recognize the platform level-1 category of a product from 1-3 product images (MiniMax vision slot), and list the platform candidate categories.',
+      'Recognize the platform level-1 category of a product from 1-3 product images with the configured DSH vision model, and list the platform candidate categories.',
       'Returns the matched category plus the candidate list so the user can pick another one.',
     ].join('\n'),
     parameters: {
