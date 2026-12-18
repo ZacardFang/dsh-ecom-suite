@@ -28,13 +28,23 @@
 
    并设置环境变量 `GITHUB_TOKEN=你的Token`（注意不要把 Token 提交到代码仓库）。
 
-3. 打开 DSH 的 **插件 → 添加插件**，输入：
+3. 打开 DSH 的 **插件 → 添加插件**，安装源选择自定义地址 `https://npm.pkg.github.com`，输入：
 
    ```
    @zacardfang/dsh-ecom-suite@0.3.0
    ```
 
 4. 安装完成后，打开侧边栏「电商套图」进入工作台，在「模型设置」中完成模型与凭据配置。
+
+#### Windows 同事快捷配置（PAT）
+
+在 PowerShell 中运行一次下面的命令，按提示粘贴自己的 GitHub classic PAT（带 `read:packages`，输入隐藏不回显）：
+
+```powershell
+irm https://raw.githubusercontent.com/ZacardFang/dsh-ecom-suite/main/scripts/setup-windows-github-packages.ps1 | iex
+```
+
+脚本只把 `@zacardfang:registry=https://npm.pkg.github.com` 和 `_authToken` 写入当前用户的 `%USERPROFILE%\.npmrc`（已有其他配置会保留，相同两行会替换）；随后用 pnpm 检查包是否可读。无需重启 DSH，再按上面的步骤选择自定义安装源安装即可。PAT 是个人凭据，不要共用或提交到仓库；如机器上有 pnpm，脚本末尾会打印检查结果。
 
 ## 模型与凭据
 
