@@ -1,5 +1,5 @@
 node_modules/
-workspace/
-data/
+/workspace/
+/data/
 *.tgz
 .DS_Store

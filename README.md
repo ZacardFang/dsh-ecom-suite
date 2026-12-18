@@ -35,7 +35,7 @@
 3. 打开 DSH 的 **插件 → 添加插件**，安装源选择自定义地址 `https://npm.pkg.github.com`，输入：
 
    ```
-   @zacardfang/dsh-ecom-suite@0.3.1
+   @zacardfang/dsh-ecom-suite@0.3.2
    ```
 
 4. 安装完成后，打开侧边栏「电商套图」进入工作台，在「模型设置」中完成模型与凭据配置。
