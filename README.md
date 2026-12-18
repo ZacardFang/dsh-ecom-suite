@@ -97,7 +97,19 @@ pnpm test:pipeline   # node tests/mock-pipeline-test.mjs
    //npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
    ```
    并设置环境变量 `GITHUB_TOKEN=ghp_xxx`（或在 `.npmrc` 中直接写 token，注意不要提交到 git）。
-2. 在 DSH **插件 → 添加插件** 输入 `@zacardfang/dsh-ecom-suite@0.1.0` 安装；或在会话中调用插件管理工具 `install_bundle`，target 传该包名/版本。
+2. 在 DSH **插件 → 添加插件** 输入 `@zacardfang/dsh-ecom-suite@0.2.0` 安装；或在会话中调用插件管理工具 `install_bundle`，target 传该包名/版本。
 3. 安装后到 DSH 凭据中配置自己的 `MINIMAX_API_KEY`。
 
 > 说明：从 GitHub Packages 安装的包由 pnpm 自动安装 `sharp` 等平台相关依赖；插件数据默认写入包目录 `data/`，建议在插件配置里设置 `dataDir` 为固定可写目录（如 `~/.dsh/ecom-suite-data`）。
+
+## 平台规范与风格库（独立 platform-kit）
+
+15 个平台（含新增的 **拼多多 Pinduoduo、抖音电商 Douyin、淘宝 Taobao**）的图片规范、视觉风格预设、类型/比例联动校验与下载前成品校验，全部独立在 [`platform-kit/`](./platform-kit/README.md)（零依赖、纯数据 + 纯函数、自带 JSON Schema 与 109 项单测），已从插件业务中解耦，未来可整体迁移云端或独立发 npm 包。
+
+- 生成前：工作台与 Agent 工具调用 `validateGenerationConfig`，平台不支持的类型/比例/超限张数/低于最小尺寸会被阻止；如 Amazon 仅支持 1:1 主图与 A+、Ozon 强制 3:4 且主图 ≥900×1200、抖音支持 1:1 与 3:4（750×1000 最佳）等。
+- 提示词：每个平台注入专属视觉风格（配色/字体/场景/文案语气/避免项）与主图硬性要求。
+- 切换平台：工作台自动过滤类型下拉与组合套图类型、重置比例/语言/类目，并展示当前平台的「规范与风格」卡片（主图规范、风格关键词、来源等级、说明）。
+- 下载时：`/zip` 下载后前端调用 `/validate` 显示成品尺寸/比例/文件大小校验结果与人工核查项（如主图纯白无字）。
+- 规范来源与置信度：每个平台带 `sources`（官方链接/核对日期）与 `confidence`（verified/reference/generic）；详见 platform-kit README 的说明与云端化路线。
+
+测试：`pnpm test:pipeline`（管线）+ `pnpm test:platform-kit`（规范库）。

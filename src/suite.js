@@ -8,6 +8,7 @@ import { applyReplaceLibrary, matchWords, rewriteSensitive } from './words.js'
 import { PLATFORMS, resolveTypeForPlatform } from './platforms.js'
 import { candidatesFor, recognizeCategory } from './category.js'
 import { listSystemLayouts, layoutPromptSection } from './materials.js'
+import { buildStylePrompt } from '../platform-kit/index.js'
 
 const MEDIA_BY_EXT = {
   '.jpg': 'image/jpeg',
@@ -234,8 +235,10 @@ export function createSuite(ctx, config = {}, store = null) {
     const template = IMAGE_TYPES[type]
     if (!template) throw new Error(`Unknown image type: ${type} (known: ${Object.keys(IMAGE_TYPES).join(', ')})`)
     const brandBlock = brandPromptSection(brand)
+    const profile = PLATFORMS[platform] ?? PLATFORMS.Other
+    const styleBlock = platform ? buildStylePrompt(platform, type) : ''
     const platformBlock = platform
-      ? `\n\n平台要求：目标平台 ${platform}，图片需符合该平台的主图规范（比例 ${PLATFORMS[platform]?.mainRatio ?? '1:1'}）。`
+      ? (styleBlock || `\n\n目标平台：${platform}。`) + `\n\n平台规范：${profile.label} 默认画布比例 ${profile.mainRatio}，请严格遵守该平台官方图片规范。`
       : ''
     const extra = (layoutBlock ?? '') + (noText ? '\n\n无字模式：画面中不得出现任何文字、字母或数字。' : '')
     if (type === 'sellPoint') {
@@ -276,7 +279,7 @@ export function createSuite(ctx, config = {}, store = null) {
   }
 
   /** sizeChart item: one clean product view + deterministic annotation overlay. */
-  function buildSizeChartItem({ widthLabel, heightLabel, title, brandColor, brand }) {
+  function buildSizeChartItem({ widthLabel, heightLabel, title, brandColor, brand, platform }) {
     const color = brandColor ?? primaryColor(brand)
     const lines = []
     if (widthLabel) lines.push({ x1Pct: 34, y1Pct: 88, x2Pct: 66, y2Pct: 88, label: widthLabel, color })
@@ -284,7 +287,7 @@ export function createSuite(ctx, config = {}, store = null) {
     return {
       kind: 'sizeChart',
       title: title ?? '尺寸图',
-      prompt: IMAGE_TYPES.sizeChart.build() + brandPromptSection(brand),
+      prompt: IMAGE_TYPES.sizeChart.build() + brandPromptSection(brand) + (platform ? buildStylePrompt(platform, 'sizeChart') : ''),
       post: {
         kind: 'overlay',
         width: 1200,
@@ -296,12 +299,12 @@ export function createSuite(ctx, config = {}, store = null) {
   }
 
   /** aPlus items: one module per item; each output is composited to exact A+ sizes. */
-  function buildAPlusItems({ modules, variants, brandColor, brand }) {
+  function buildAPlusItems({ modules, variants, brandColor, brand, platform }) {
     const color = brandColor ?? primaryColor(brand)
     return modules.map((module) => ({
       kind: 'aPlus',
       title: module.headline,
-      prompt: IMAGE_TYPES.aPlus.build({ module }) + brandPromptSection(brand),
+      prompt: IMAGE_TYPES.aPlus.build({ module }) + brandPromptSection(brand) + (platform ? buildStylePrompt(platform, 'aPlus') : ''),
       post: {
         kind: 'aPlusModule',
         headline: module.headline,
@@ -637,6 +640,13 @@ export function createSuite(ctx, config = {}, store = null) {
     return { retryTaskId: single.id, originalTaskId: task.id, index: record.index, status: 'started' }
   }
 
+  /** Remove a task from memory and its persisted snapshot (used when deleting history). */
+  async function deleteTask(id) {
+    const key = String(id)
+    tasks.delete(key)
+    if (store?.deleteTask) await store.deleteTask(key)
+  }
+
   function dispose() {
     for (const controller of controllers.values()) controller.abort()
     controllers.clear()
@@ -661,6 +671,7 @@ export function createSuite(ctx, config = {}, store = null) {
     resolveRefs,
     startTask,
     retryItem,
+    deleteTask,
     taskStatus,
     dispose,
     editTimeoutMs: IMAGE_EDIT_TIMEOUT_MS,

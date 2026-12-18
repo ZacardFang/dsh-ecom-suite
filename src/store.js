@@ -113,6 +113,10 @@ export function createStore({ dataDir } = {}) {
     async clearHistory() {
       return writeCollection(files.history, [])
     },
+    async deleteHistory(taskId) {
+      const list = await readCollection(files.history, [])
+      return writeCollection(files.history, list.filter((run) => run.taskId !== taskId))
+    },
     async listTasks() {
       return readCollection(files.tasks, [])
     },
@@ -127,6 +131,10 @@ export function createStore({ dataDir } = {}) {
       if (index >= 0) list[index] = snapshot
       else list.unshift(snapshot)
       return writeCollection(files.tasks, list.slice(0, 200))
+    },
+    async deleteTask(id) {
+      const list = await readCollection(files.tasks, [])
+      return writeCollection(files.tasks, list.filter((task) => task.id !== id))
     },
   }
 }

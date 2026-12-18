@@ -108,7 +108,7 @@ export async function packageTask(task, cwd) {
         continue
       }
       const base = path.basename(output.path)
-      entries.push({ name: `${String(item.index).padStart(2, '0')}-${item.kind}-${base}`, data })
+      entries.push({ name: base, data })
     }
   }
   if (!entries.length) throw new Error('No generated images to package yet.')

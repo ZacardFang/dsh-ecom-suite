@@ -6,6 +6,7 @@ import { normalizeBrandGene } from './brand.js'
 import { layoutPromptSection } from './materials.js'
 import { validateAspectRatio, validatePixelSize } from './size.js'
 import { estimateTaskCost } from './pricing.js'
+import { validateGenerationConfig } from '../platform-kit/index.js'
 
 const TYPES = ['whiteBg', 'scene', 'closeUp', 'closeUpWhite', 'sellPoint', 'sizeChart', 'aPlus', 'detail']
 
@@ -212,6 +213,10 @@ export function createGenerateTool(suite) {
           type: 'string',
           description: 'Custom platform name when platform is "Other".',
         },
+        category: {
+          type: 'string',
+          description: 'Optional platform level-1 category name (e.g. "Home & Kitchen"); added to product info context for prompts.',
+        },
         brand: {
           type: 'object',
           description: 'Brand gene applied to the whole suite: brandColor array (#RRGGBB, ≤8), fontStyle, salesRegion, language, platform, customSettings.',
@@ -284,6 +289,7 @@ export function createGenerateTool(suite) {
 
       // Compliance: sensitive rewrite first, then deterministic replacement.
       let productInfo = args.productInfo ?? ''
+      if (args.category) productInfo = (productInfo ? productInfo + '\n' : '') + '所属类目：' + args.category
       let complianceReport = null
       if (args.sensitiveLibraryId || args.replaceLibraryId) {
         if (!suite.store) throw new Error('Word libraries are unavailable in this build.')
@@ -328,6 +334,15 @@ export function createGenerateTool(suite) {
       }
       const customSize = args.size ? validatePixelSize(args.size) : null
       const validRatio = args.aspectRatio ? validateAspectRatio(args.aspectRatio) : null
+      const selectedCount = args.type === 'aPlus' ? (args.moduleCount ?? 4) : args.type === 'sellPoint' ? (points?.length ?? 1) : (args.count ?? 1)
+      const platformCheck = validateGenerationConfig({
+        platform: platformKey,
+        type: args.type,
+        count: selectedCount,
+        aspectRatio: validRatio ?? undefined,
+        size: customSize ? `${customSize.width}x${customSize.height}` : undefined,
+      })
+      if (!platformCheck.ok) throw new Error(platformCheck.errors.join('；'))
       const layoutBlock = layoutPromptSection(layout)
       const noTextBlock = args.noText ? '\n\n无字模式：画面中不得出现任何文字、字母或数字。' : ''
 
@@ -340,6 +355,7 @@ export function createGenerateTool(suite) {
             title: args.title,
             brandColor: args.brandColor,
             brand,
+            platform: platformKey,
           }),
         ]
       } else if (args.type === 'aPlus') {
@@ -349,7 +365,7 @@ export function createGenerateTool(suite) {
           moduleCount: Math.min(8, Math.max(1, Number(args.moduleCount) || 4)),
           signal: exec.signal,
         })
-        items = suite.buildAPlusItems({ modules, variants: aPlusVariants(args), brandColor: args.brandColor, brand })
+        items = suite.buildAPlusItems({ modules, variants: aPlusVariants(args), brandColor: args.brandColor, brand, platform: platformKey })
       } else {
         items = suite.buildItems({
           type: args.type,
@@ -358,7 +374,7 @@ export function createGenerateTool(suite) {
           language,
           productInfo,
           brand,
-          platform: platformKey === 'Other' ? (args.platformName ?? 'Other') : platformProfile.label,
+          platform: platformKey,
           layoutBlock,
           noText: Boolean(args.noText),
         }).map((item) => ({

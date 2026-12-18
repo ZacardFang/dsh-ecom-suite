@@ -1,0 +1,16 @@
+{
+  "name": "@zacardfang/ecom-suite-platform-kit",
+  "version": "0.1.0",
+  "description": "Independent e-commerce platform rules, style presets and validators for the e-commerce image suite (cloud-ready, zero runtime dependencies)",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./data/platforms.json": "./data/platforms.json",
+    "./schema/platform.schema.json": "./schema/platform.schema.json"
+  },
+  "files": ["index.js", "data", "schema", "tests", "README.md"],
+  "scripts": {
+    "test": "node tests/platform-kit.test.mjs"
+  }
+}

@@ -36,6 +36,32 @@ window.__ModuleLoader__.load({
       ['1:2', '1:2 长幅'],
       ['__custom__', '自定比例…'],
     ]
+    const LANGUAGE_OPTIONS = [
+      ['', '跟随平台默认'],
+      ['English', 'English · 英语'],
+      ['简体中文', '简体中文'],
+      ['繁體中文', '繁體中文'],
+      ['日本語', '日本語 · 日语'],
+      ['한국어', '한국어 · 韩语'],
+      ['Español', 'Español · 西班牙语'],
+      ['Português', 'Português · 葡萄牙语'],
+      ['Français', 'Français · 法语'],
+      ['Deutsch', 'Deutsch · 德语'],
+      ['Italiano', 'Italiano · 意大利语'],
+      ['Русский', 'Русский · 俄语'],
+      ['Bahasa Indonesia', 'Bahasa Indonesia · 印尼语'],
+      ['ไทย', 'ไทย · 泰语'],
+      ['Tiếng Việt', 'Tiếng Việt · 越南语'],
+      ['Türkçe', 'Türkçe · 土耳其语'],
+      ['العربية', 'العربية · 阿拉伯语'],
+      ['Nederlands', 'Nederlands · 荷兰语'],
+      ['Polski', 'Polski · 波兰语'],
+      ['Svenska', 'Svenska · 瑞典语'],
+      ['Bahasa Melayu', 'Bahasa Melayu · 马来语'],
+      ['Filipino', 'Filipino · 菲律宾语'],
+      ['हिन्दी', 'हिन्दी · 印地语'],
+      ['__custom__', '自定语言…'],
+    ]
 
     async function api(path, options) {
       const response = await fetch(API + path, {
@@ -119,6 +145,8 @@ window.__ModuleLoader__.load({
       const [pointsText, setPointsText] = useState('')
       const [aspectRatio, setAspectRatio] = useState('')
       const [customRatioMode, setCustomRatioMode] = useState(false)
+      const [customLanguageMode, setCustomLanguageMode] = useState(false)
+      const [customLanguage, setCustomLanguage] = useState('')
       const [area, setArea] = useState('2K')
       const [sizeMode, setSizeMode] = useState('auto')
       const [outWidth, setOutWidth] = useState('1024')
@@ -145,7 +173,6 @@ window.__ModuleLoader__.load({
       const [comboBusy, setComboBusy] = useState(false)
       const [platformName, setPlatformName] = useState('')
       const [brandCustomSettings, setBrandCustomSettings] = useState('')
-      const [categoryResult, setCategoryResult] = useState(null)
       const [categoryChoice, setCategoryChoice] = useState('')
       const [busyPlan, setBusyPlan] = useState(false)
       const [busyMat, setBusyMat] = useState(false)
@@ -165,6 +192,8 @@ window.__ModuleLoader__.load({
       const [matImage, setMatImage] = useState('')
       // History filter
       const [histPlatform, setHistPlatform] = useState('')
+      const [expandedHistory, setExpandedHistory] = useState(null)
+      const [previewImage, setPreviewImage] = useState(null)
 
       const refresh = useCallback(async () => {
         try {
@@ -232,6 +261,23 @@ window.__ModuleLoader__.load({
         setArea('2K')
       }
 
+      function chosenLanguage() {
+        return customLanguageMode ? customLanguage.trim() : language
+      }
+
+      function onPlatformChange(next) {
+        const info = (state?.platforms || []).find((p) => p.key === next)
+        setPlatform(next)
+        setLanguage(''); setCustomLanguageMode(false); setCategoryChoice('')
+        setAspectRatio(''); setCustomRatioMode(false); setSizeMode('auto')
+        if (info?.types) {
+          if (!info.types.includes(type)) setType(info.types[0] || 'whiteBg')
+          const nextCombo = { ...combo }
+          for (const k of Object.keys(nextCombo)) { if (!info.types.includes(k)) nextCombo[k] = 0 }
+          setCombo(nextCombo)
+        }
+      }
+
       async function onGenerate() {
         setError(''); setNotice(''); setBusy(true)
         try {
@@ -244,8 +290,8 @@ window.__ModuleLoader__.load({
             if (rr > 3) throw new Error('生成比例需在 1:3–3:1 之间。')
           }
           const body = {
-            images, type, platform, platformName: platformName || undefined, language: language || undefined,
-            productInfo, count: Number(count) || 1,
+            images, type, platform, platformName: platformName || undefined, language: chosenLanguage() || undefined,
+            category: categoryChoice || undefined, productInfo, count: Number(count) || 1,
             ...(sizeMode === 'custom' ? { size: String(outWidth).trim() + 'x' + String(outHeight).trim() } : { aspectRatio: aspectRatio || undefined, area }),
             noText, layoutMaterialId: layoutId || undefined,
             sensitiveLibraryId: sensitiveId || undefined,
@@ -327,18 +373,6 @@ window.__ModuleLoader__.load({
         finally { setBusyPlan(false) }
       }
 
-      async function onRecognizeCategory() {
-        setError(''); setNotice(''); setCategoryResult(null)
-        try {
-          const images = imagesText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 3)
-          if (!images.length) throw new Error('请先上传或填写商品图，再识别类目。')
-          const r = await api('/category', { method: 'POST', body: { platform, images, productInfo } })
-          setCategoryResult(r)
-          if (r.ok) { setCategoryChoice(r.name || r.categoryId); setNotice('类目识别成功：' + (r.name || r.categoryId)) }
-          else setNotice('未能自动识别类目，可从候选列表手动选择。')
-        } catch (e) { setError(String(e.message || e)) }
-      }
-
       async function onPickMaterialFile(file) {
         if (!file) return
         setError(''); setNotice(''); setBusyMat(true)
@@ -408,11 +442,53 @@ window.__ModuleLoader__.load({
       }
 
       async function onDownload(taskId) {
+        setError(''); setNotice('正在打包下载…')
+        try {
+          const response = await fetch(API + '/zip?taskId=' + encodeURIComponent(taskId), { credentials: 'same-origin', cache: 'no-store' })
+          if (!response.ok) {
+            let message = 'HTTP ' + response.status
+            try { const data = await response.json(); if (data && data.error) message = data.error } catch {}
+            throw new Error(message)
+          }
+          const blob = await response.blob()
+          const url = URL.createObjectURL(blob)
+          const link = document.createElement('a')
+          link.href = url
+          link.download = 'ecom-suite-' + taskId + '.zip'
+          document.body.appendChild(link)
+          link.click()
+          link.remove()
+          setTimeout(() => URL.revokeObjectURL(url), 2000)
+          const platformKey = (task && task.id === taskId ? task.platform : null) || ((state?.history || []).find((h) => h.taskId === taskId) || {}).platform
+          const platformNotice = (state?.platforms || []).find((p) => p.key === platformKey)?.downloadNotice
+          let validationNote = ''
+          try {
+            const reportResponse = await fetch(API + '/validate?taskId=' + encodeURIComponent(taskId), { credentials: 'same-origin', cache: 'no-store' })
+            if (reportResponse.ok) {
+              const report = await reportResponse.json()
+              if (report.errors && report.errors.length) {
+                setError('平台规范校验未通过：' + report.errors.slice(0, 4).join('；') + (report.errors.length > 4 ? ' 等' : '') + '。文件已下载，请调整参数后重新生成。')
+              } else {
+                const bits = []
+                if (report.warnings && report.warnings.length) bits.push('规范提示：' + report.warnings.slice(0, 3).join('；'))
+                if (report.manualChecks && report.manualChecks.length) bits.push('人工核查：' + report.manualChecks.join('、'))
+                validationNote = bits.length ? ' · ' + bits.join(' · ') : ' · 平台尺寸/比例校验通过'
+              }
+            }
+          } catch {}
+          setNotice('已开始下载 ecom-suite-' + taskId + '.zip（' + blob.size + ' 字节）' + (platformNotice ? ' · 平台提示：' + platformNotice : '') + validationNote)
+        } catch (e) { setError('下载失败：' + String(e.message || e)); setNotice('') }
+      }
+
+      async function onDeleteHistory(taskId) {
         setError(''); setNotice('')
         try {
-          const r = await api('/download', { method: 'POST', body: { taskId } })
-          setNotice('已打包：' + r.path + '（' + r.count + ' 个文件）· 平台提示：' + r.notice)
-        } catch (e) { setError(String(e.message || e)) }
+          await api('/history', { method: 'POST', body: { action: 'delete', taskId } })
+          if (expandedHistory === taskId) setExpandedHistory(null)
+          if (previewImage && previewImage.taskId === taskId) setPreviewImage(null)
+          setNotice('已删除历史记录 ' + taskId)
+          await refresh()
+        } catch (e) { setError(String(e.message || e)); setNotice('') }
       }
 
       function currentAreaBucket() {
@@ -478,8 +554,8 @@ window.__ModuleLoader__.load({
           const images = imagesText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
           if (!images.length) throw new Error('请先上传或填写商品图路径/URL（每行一个）。')
           const body = {
-            images, type: 'combo', types: combo, platform, platformName: platformName || undefined, language: language || undefined,
-            productInfo, noText, layoutMaterialId: layoutId || undefined,
+            images, type: 'combo', types: combo, platform, platformName: platformName || undefined, language: chosenLanguage() || undefined,
+            category: categoryChoice || undefined, productInfo, noText, layoutMaterialId: layoutId || undefined,
             sensitiveLibraryId: sensitiveId || undefined, replaceLibraryId: replaceId || undefined,
             brandPreset: brandPreset || undefined,
             brand: {
@@ -555,34 +631,52 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ecs-section-title' }, '平台与语言'),
             h('div', { className: 'ecs-row' },
               h(Field, { label: '目标平台' },
-                h('select', { className: 'ecs-select', value: platform, onChange: (e) => { setPlatform(e.target.value); setLanguage('') } },
+                h('select', { className: 'ecs-select', value: platform, onChange: (e) => onPlatformChange(e.target.value) },
                   (state?.platforms || []).map((p) => h('option', { key: p.key, value: p.key }, p.label)),
                 ),
               ),
               h(Field, { label: '生成语言' },
-                h('input', { className: 'ecs-input', value: language, placeholder: platformInfo?.defaultLanguage || 'English', onChange: (e) => setLanguage(e.target.value) }),
+                h('select', {
+                  className: 'ecs-select',
+                  value: customLanguageMode ? '__custom__' : language,
+                  onChange: (e) => {
+                    const v = e.target.value
+                    if (v === '__custom__') setCustomLanguageMode(true)
+                    else { setCustomLanguageMode(false); setLanguage(v) }
+                  },
+                },
+                  LANGUAGE_OPTIONS.map(([value, label]) => h('option', { key: value, value }, value === '' ? label + '（' + ((platformInfo && platformInfo.defaultLanguage) || 'English') + '）' : label)),
+                ),
+                customLanguageMode ? h('input', {
+                  className: 'ecs-input', style: { marginTop: 6 }, value: customLanguage,
+                  placeholder: '输入语言，如 ภาษาไทย', onChange: (e) => setCustomLanguage(e.target.value),
+                }) : null,
               ),
             ),
-            platformInfo ? h('div', { className: 'ecs-muted', style: { marginBottom: 10 } }, '画布比例 ' + platformInfo.mainRatio + (platformInfo.aPlus ? ' · 支持 A+ 图' : ' · 主副图 + 详情图')) : null,
+            platformInfo ? h('div', { className: 'ecs-card', style: { padding: 10, marginBottom: 10 } },
+              h('div', { style: { fontWeight: 600, marginBottom: 4 } }, '平台规范与风格 · ' + (platformInfo.labelZh || platformInfo.label)),
+              h('div', { className: 'ecs-muted' }, '默认语言 ' + platformInfo.defaultLanguage + ' · 主图画布 ' + platformInfo.mainRatio + ' · 可选比例 ' + (platformInfo.allowedRatios || [platformInfo.mainRatio]).join('/') + ' · ' + (platformInfo.aPlus ? '支持 A+' : '主副图 + 详情图')),
+              platformInfo.mainImage ? h('div', { className: 'ecs-muted', style: { marginTop: 4 } }, '主图规范：' + [
+                platformInfo.mainImage.minWidth ? ('最小 ' + platformInfo.mainImage.minWidth + '×' + platformInfo.mainImage.minHeight + 'px') : null,
+                platformInfo.mainImage.recommendedWidth ? ('推荐 ' + platformInfo.mainImage.recommendedWidth + '×' + platformInfo.mainImage.recommendedHeight + 'px') : null,
+                platformInfo.mainImage.maxBytes ? ('≤' + (platformInfo.mainImage.maxBytes / 1048576).toFixed(0) + 'MB') : null,
+                platformInfo.mainImage.background ? ('背景 ' + platformInfo.mainImage.background) : null,
+                platformInfo.mainImage.subjectFillMin ? ('主体≥' + Math.round(platformInfo.mainImage.subjectFillMin * 100) + '%') : null,
+                platformInfo.mainImage.textAllowed === false ? '主图禁文字/水印' : null,
+                '来源等级 ' + platformInfo.mainImage.confidence,
+              ].filter(Boolean).join(' · ')) : null,
+              platformInfo.style ? h('div', { className: 'ecs-muted', style: { marginTop: 4 } }, '风格预设：' + platformInfo.style.name + ' · ' + (platformInfo.style.keywords || []).join('、')) : null,
+              platformInfo.notes && platformInfo.notes.length ? h('div', { className: 'ecs-muted', style: { marginTop: 4, opacity: .85 } }, '说明：' + platformInfo.notes.join(' ')) : null,
+            ) : null,
             platform === 'Other' ? h(Field, { label: '自定义平台名称' },
               h('input', { className: 'ecs-input', value: platformName, placeholder: '如 Shopify / 独立站', onChange: (e) => setPlatformName(e.target.value) }),
             ) : null,
-            h('div', { className: 'ecs-row', style: { alignItems: 'flex-end', marginBottom: 6 } },
-              h('div', { style: { flex: 1 } },
-                h('button', { className: 'ecs-btn', style: { width: '100%' }, onClick: onRecognizeCategory }, 'AI 识别一级类目'),
+            h(Field, { label: '商品类目' },
+              h('select', { className: 'ecs-select', value: categoryChoice, onChange: (e) => setCategoryChoice(e.target.value) },
+                h('option', { value: '' }, '选择一级类目（可选）'),
+                ((platformInfo && platformInfo.categories) || []).map((c) => h('option', { key: c.value, value: c.value }, c.label)),
               ),
             ),
-            categoryResult ? h('div', { style: { marginBottom: 10 } },
-              categoryResult.ok
-                ? h('div', { className: 'ecs-ok' }, '识别结果：' + (categoryResult.name || categoryResult.categoryId) + (categoryResult.confidence ? '（置信度 ' + categoryResult.confidence + '）' : ''))
-                : h('div', { className: 'ecs-muted' }, '未自动识别：' + (categoryResult.reason || '')),
-              h('div', { className: 'ecs-row', style: { marginTop: 4 } },
-                h('select', { className: 'ecs-select', value: categoryChoice, onChange: (e) => setCategoryChoice(e.target.value) },
-                  h('option', { value: '' }, '选择/改选类目（可选）'),
-                  (categoryResult.candidates || []).map((c) => h('option', { key: c, value: c }, c)),
-                ),
-              ),
-            ) : null,
 
             h('div', { className: 'ecs-section' }),
             h('div', { className: 'ecs-section-title' }, '生成内容'),
@@ -590,7 +684,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'ecs-section-title', style: { marginBottom: 4 } }, '组合套图（多类型一次生成）'),
               h('div', { className: 'ecs-muted', style: { marginBottom: 6 } }, '设置各类张数（0 = 不生成）；卖点/详情标题自动从商品信息提取'),
               h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 12px', marginBottom: 8 } },
-                COMBO_KINDS.map((kind) => h('div', { key: kind, style: { display: 'flex', alignItems: 'center', gap: 8 } },
+                COMBO_KINDS.filter((kind) => !platformInfo || (platformInfo.types || []).includes(kind)).map((kind) => h('div', { key: kind, style: { display: 'flex', alignItems: 'center', gap: 8 } },
                   h('span', { style: { flex: 1, fontSize: 12 } }, comboLabel(kind)),
                   h('input', {
                     type: 'number', min: 0, max: kind === 'aPlus' ? 8 : 12, className: 'ecs-input', style: { width: 64, flex: '0 0 auto' },
@@ -607,7 +701,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ecs-row' },
               h(Field, { label: '图片类型' },
                 h('select', { className: 'ecs-select', value: type, onChange: (e) => setType(e.target.value) },
-                  TYPES.map((t) => h('option', { key: t.key, value: t.key }, t.label)),
+                  TYPES.filter((t) => !platformInfo || (platformInfo.types || []).includes(t.key)).map((t) => h('option', { key: t.key, value: t.key }, t.label)),
                 ),
               ),
               type !== 'sellPoint' && type !== 'aPlus' && type !== 'sizeChart'
@@ -659,7 +753,12 @@ window.__ModuleLoader__.load({
                     }
                   },
                 },
-                  RATIO_PRESETS.map(([value, label]) => h('option', { key: value, value }, value === '' ? label + '（' + ((platformInfo && platformInfo.mainRatio) || '1:1') + '）' : label)),
+                  [
+                    ['', '跟随平台默认（' + ((platformInfo && platformInfo.mainRatio) || '1:1') + '）'],
+                    ...RATIO_PRESETS.filter(([value]) => value && value !== '__custom__').filter(([value]) => !platformInfo || !platformInfo.allowedRatios || platformInfo.allowedRatios.includes(value)),
+                    ...((platformInfo && platformInfo.allowedRatios) || []).filter((r) => !RATIO_PRESETS.some(([value]) => value === r)).map((r) => [r, r]),
+                    ['__custom__', '自定比例…'],
+                  ].map(([value, label]) => h('option', { key: value, value }, label)),
                 ),
                 customRatioMode ? h('input', {
                   className: 'ecs-input', style: { marginTop: 6 }, value: aspectRatio,
@@ -769,6 +868,8 @@ window.__ModuleLoader__.load({
             h('button', { className: 'ecs-btn', style: { marginLeft: 'auto' }, onClick: () => onDownload(task.id) }, '打包下载 zip'),
           ),
           h('div', { className: 'ecs-progress' }, h('i', { style: { width: pct + '%' } })),
+          notice ? h('div', { className: 'ecs-ok', style: { margin: '6px 0' } }, notice) : null,
+          error ? h('div', { className: 'ecs-err', style: { margin: '6px 0' } }, error) : null,
           (task.items || []).map((item) => h('div', { key: item.index, style: { marginBottom: 14 } },
             h('div', { style: { marginBottom: 6 } },
               h('span', { className: 'ecs-pill' }, '#' + item.index + ' ' + item.kind),
@@ -887,14 +988,40 @@ window.__ModuleLoader__.load({
               (state?.platforms || []).map((p) => h('option', { key: p.key, value: p.key }, p.label)),
             ),
           ),
+          error ? h('div', { className: 'ecs-err', style: { marginBottom: 8 } }, error) : null,
+          notice ? h('div', { className: 'ecs-ok', style: { marginBottom: 8 } }, notice) : null,
           runs.length === 0 ? h('div', { className: 'ecs-empty' }, '还没有历史记录') :
-            runs.map((r) => h('div', { key: r.taskId, style: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
-              h('b', null, r.taskId),
-              h('span', { className: 'ecs-pill' }, r.platform),
-              h('span', { className: 'ecs-pill' }, r.type),
-              h('span', { className: 'ecs-muted' }, (r.imageCount || 0) + ' 张 · ' + new Date(r.createdAt).toLocaleString()),
-              h('button', { className: 'ecs-btn', style: { marginLeft: 'auto' }, onClick: () => onDownload(r.taskId) }, '打包下载'),
-            )),
+            runs.map((r) => {
+              const expanded = expandedHistory === r.taskId
+              const outputs = r.outputs || []
+              return h('div', { key: r.taskId, style: { borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
+                h('div', {
+                  style: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', cursor: 'pointer' },
+                  title: '点击展开 / 收起图片',
+                  onClick: () => setExpandedHistory(expanded ? null : r.taskId),
+                },
+                  h('span', { style: { display: 'inline-block', width: 12, color: 'var(--dsw-alias-label-secondary)', transform: expanded ? 'rotate(90deg)' : 'none', transition: 'transform .15s ease' } }, '▸'),
+                  h('b', null, r.taskId),
+                  h('span', { className: 'ecs-pill' }, r.platform),
+                  h('span', { className: 'ecs-pill' }, r.type),
+                  h('span', { className: 'ecs-muted' }, (r.imageCount || 0) + ' 张 · ' + new Date(r.createdAt).toLocaleString()),
+                  h('button', { className: 'ecs-btn', style: { marginLeft: 'auto' }, onClick: (e) => { e.stopPropagation(); onDownload(r.taskId) } }, '打包下载'),
+                  h('button', { className: 'ecs-btn', onClick: (e) => { e.stopPropagation(); onDeleteHistory(r.taskId) } }, '删除'),
+                ),
+                expanded ? h('div', { style: { padding: '4px 0 14px 22px' } },
+                  outputs.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 12 } },
+                    outputs.map((out, index) => h('div', { key: index, style: { width: 132 } },
+                      h('img', {
+                        src: imageUrl(out.path), alt: out.path, loading: 'lazy',
+                        style: { display: 'block', width: 132, height: 132, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-2)', cursor: 'zoom-in' },
+                        onClick: () => setPreviewImage({ taskId: r.taskId, src: imageUrl(out.path), title: out.path }),
+                      }),
+                      h('div', { className: 'ecs-muted', style: { fontSize: 11, marginTop: 4, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' } }, out.kind + (out.width ? ' · ' + out.width + '×' + out.height : '')),
+                    )),
+                  ) : h('div', { className: 'ecs-muted' }, '该记录没有可显示的图片（可能来自对话工具生成或图片已被清理）'),
+                ) : null,
+              )
+            }),
         )
       }
 
@@ -919,6 +1046,19 @@ window.__ModuleLoader__.load({
           : tab === 'words' ? renderWords()
           : tab === 'materials' ? renderMaterials()
           : renderHistory(),
+        previewImage ? h('div', {
+          style: { position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 },
+          onClick: () => setPreviewImage(null),
+        },
+          h('div', {
+            style: { position: 'relative', maxWidth: '92vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 },
+            onClick: (e) => e.stopPropagation(),
+          },
+            h('img', { src: previewImage.src, alt: previewImage.title, style: { maxWidth: '90vw', maxHeight: '82vh', objectFit: 'contain', borderRadius: 8, boxShadow: '0 8px 40px rgba(0,0,0,.5)', background: '#111' } }),
+            h('div', { style: { color: '#fff', fontSize: 12, opacity: .85, maxWidth: '80vw', textAlign: 'center', wordBreak: 'break-all' } }, previewImage.title),
+            h('button', { className: 'ecs-btn', onClick: () => setPreviewImage(null) }, '关闭预览'),
+          ),
+        ) : null,
       )
     }
 

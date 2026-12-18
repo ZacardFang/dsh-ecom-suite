@@ -30,7 +30,40 @@ export const CATEGORY_SEEDS = {
   Lazada: ['Home & Living', 'Electronics', 'Fashion', 'Beauty', 'Sports & Outdoors', 'Mobiles & Gadgets'],
   Wildberries: ['Электроника', 'Дом', 'Одежда', 'Обувь', 'Косметика', 'Спорт', 'Детские товары'],
   eBay: ['Home & Garden', 'Electronics', 'Clothing', 'Health & Beauty', 'Sports', 'Collectibles'],
+  Pinduoduo: ['家居日用', '服饰箱包', '食品生鲜', '美妆个护', '数码电器', '母婴玩具', '运动户外', '汽车用品', '家纺家装', '珠宝配饰'],
+  Douyin: ['服饰内衣', '美妆护肤', '食品饮料', '家居日用', '数码家电', '母婴玩具', '运动户外', '汽车用品', '珠宝文玩', '生鲜'],
+  Taobao: ['女装/男装', '鞋靴/箱包', '美妆/洗护', '家居/家装', '数码/家电', '食品/生鲜', '母婴/玩具', '运动/户外', '珠宝/配饰', '汽车/用品'],
   Other: ['Home & Living', 'Electronics', 'Fashion', 'Beauty', 'Sports', 'Automotive'],
+}
+
+/** Chinese display labels aligned index-by-index with CATEGORY_SEEDS. */
+export const CATEGORY_ZH = {
+  Amazon: ['手机及配件', '电子产品', '电脑', '家居与厨房', '工具与家装', '运动与户外', '汽车用品', '美妆与个护', '健康与家居', '宠物用品', '玩具与游戏', '母婴用品', '办公用品', '艺术手工艺与缝纫', '图书', '服饰鞋包与珠宝', '工业与科研'],
+  Ozon: ['电子产品', '家居与花园', '美妆与健康', '服装鞋履与配饰', '儿童用品', '运动与休闲', '汽车用品', '宠物用品', '家装与园艺', '食品'],
+  Shopee: ['家居生活', '电子产品', '时尚', '美妆与个护', '运动与户外', '母婴用品', '汽车用品', '手机与配件', '男装', '女装'],
+  TikTokShop: ['电子产品', '家居用品', '美妆与个护', '运动与户外', '服饰与配饰', '母婴用品'],
+  Temu: ['家居改造', '电子产品', '时尚', '美妆与健康', '运动与户外', '办公与学习'],
+  Walmart: ['家居与厨房', '电子产品', '汽车用品', '运动与户外', '美妆', '健康与保健', '玩具', '母婴用品'],
+  Mercado: ['电子产品', '家居', '时尚', '美妆', '运动', '宠物用品', '婴儿用品', '工具'],
+  Aliexpress: ['家居改造', '电子产品', '时尚', '美妆与健康', '运动', '汽车用品'],
+  Lazada: ['家居生活', '电子产品', '时尚', '美妆', '运动与户外', '手机与配件'],
+  Wildberries: ['电子产品', '家居', '服装', '鞋类', '美妆个护', '运动', '儿童用品'],
+  eBay: ['家居与园艺', '电子产品', '服装', '健康与美妆', '运动', '收藏品'],
+  Pinduoduo: ['家居日用', '服饰箱包', '食品生鲜', '美妆个护', '数码电器', '母婴玩具', '运动户外', '汽车用品', '家纺家装', '珠宝配饰'],
+  Douyin: ['服饰内衣', '美妆护肤', '食品饮料', '家居日用', '数码家电', '母婴玩具', '运动户外', '汽车用品', '珠宝文玩', '生鲜'],
+  Taobao: ['女装/男装', '鞋靴/箱包', '美妆/洗护', '家居/家装', '数码/家电', '食品/生鲜', '母婴/玩具', '运动/户外', '珠宝/配饰', '汽车/用品'],
+  Other: ['家居生活', '电子产品', '时尚', '美妆', '运动', '汽车用品'],
+}
+
+/** Platform level-1 categories with Chinese display labels for the workbench dropdown. */
+export function categoryChoices(platform) {
+  const names = candidatesFor(platform)
+  const labels = CATEGORY_ZH[platform] ?? []
+  return names.map((name, index) => ({ value: name, label: labels[index] ?? name }))
+}
+
+function candidatesForSafe(platform) {
+  return CATEGORY_SEEDS[platform] ?? CATEGORY_SEEDS.Other
 }
 
 const RECOGNIZE_SYSTEM = [

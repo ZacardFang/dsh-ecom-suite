@@ -1,6 +1,6 @@
 {
   "name": "@zacardfang/dsh-ecom-suite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "E-commerce product image suite workbench and agent tools (DeepSeek + MiniMax)",
   "publishConfig": {
@@ -30,7 +30,8 @@
     "docs",
     "icon.svg",
     "tests",
-    "README.md"
+    "README.md",
+    "platform-kit"
   ],
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.20.1",
@@ -53,6 +54,7 @@
     }
   },
   "scripts": {
-    "test:pipeline": "node tests/mock-pipeline-test.mjs"
+    "test:pipeline": "node tests/mock-pipeline-test.mjs",
+    "test:platform-kit": "node platform-kit/tests/platform-kit.test.mjs"
   }
 }

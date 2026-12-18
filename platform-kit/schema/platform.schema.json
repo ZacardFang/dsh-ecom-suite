@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ZacardFang/dsh-ecom-suite/platform-kit/schema/platform.schema.json",
+  "title": "E-commerce platform rules catalog",
+  "type": "object",
+  "required": ["schemaVersion", "catalogVersion", "updatedAt", "platforms"],
+  "properties": {
+    "schemaVersion": {"type": "integer", "const": 1},
+    "catalogVersion": {"type": "string"},
+    "updatedAt": {"type": "string"},
+    "disclaimer": {"type": "string"},
+    "platforms": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["key", "label", "defaultLanguage", "mainRatio", "allowedRatios", "allowedTypes", "mainImage", "style", "sources"],
+        "properties": {
+          "key": {"type": "string"},
+          "label": {"type": "string"},
+          "labelZh": {"type": "string"},
+          "region": {"type": "string"},
+          "defaultLanguage": {"type": "string"},
+          "mainRatio": {"type": "string", "pattern": "^[0-9]+:[0-9]+$"},
+          "allowedRatios": {"type": "array", "items": {"type": "string", "pattern": "^[0-9]+:[0-9]+$"}},
+          "aPlus": {"type": "boolean"},
+          "detailGroup": {"type": "boolean"},
+          "allowedTypes": {"type": "array", "items": {"type": "string", "enum": ["whiteBg", "sellPoint", "scene", "closeUp", "closeUpWhite", "sizeChart", "detail", "aPlus"]}},
+          "maxCounts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+          "mainImage": {
+            "type": "object",
+            "required": ["ratio"],
+            "properties": {
+              "ratio": {"type": "string"},
+              "minWidth": {"type": ["integer", "null"]},
+              "minHeight": {"type": ["integer", "null"]},
+              "recommendedWidth": {"type": ["integer", "null"]},
+              "recommendedHeight": {"type": ["integer", "null"]},
+              "maxBytes": {"type": ["integer", "null"]},
+              "formats": {"type": "array", "items": {"type": "string"}},
+              "background": {"type": ["string", "null"]},
+              "subjectFillMin": {"type": ["number", "null"]},
+              "textAllowed": {"type": ["boolean", "null"]},
+              "confidence": {"type": "string"}
+            }
+          },
+          "ratioSpecs": {"type": "object"},
+          "downloadNotice": {"type": "string"},
+          "notes": {"type": "array", "items": {"type": "string"}},
+          "manualChecks": {"type": "array", "items": {"type": "string"}},
+          "style": {
+            "type": "object",
+            "required": ["id", "name", "keywords", "promptModifiers"],
+            "properties": {
+              "id": {"type": "string"},
+              "name": {"type": "string"},
+              "keywords": {"type": "array", "items": {"type": "string"}},
+              "palette": {"type": "array", "items": {"type": "string"}},
+              "typography": {"type": "string"},
+              "background": {"type": "string"},
+              "copyTone": {"type": "string"},
+              "sceneIdeas": {"type": "array", "items": {"type": "string"}},
+              "avoid": {"type": "array", "items": {"type": "string"}},
+              "promptModifiers": {"type": "string"}
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["title", "type", "checkedAt"],
+              "properties": {
+                "title": {"type": "string"},
+                "url": {"type": "string"},
+                "type": {"type": "string", "enum": ["official", "official-forum", "official-portal", "community", "reference", "generic"]},
+                "checkedAt": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

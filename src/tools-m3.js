@@ -49,11 +49,20 @@ export function createPlatformTool(suite) {
           return {
             key,
             label: platform.label,
+            labelZh: platform.labelZh,
             defaultLanguage: platform.defaultLanguage,
             mainRatio: platform.mainRatio,
+            allowedRatios: platform.allowedRatios,
             aPlus: platform.aPlus,
             detailGroup: platform.detailGroup,
             types: platform.types,
+            styleName: platform.style?.name,
+            styleKeywords: platform.style?.keywords,
+            mainImage: platform.mainImage,
+            manualChecks: platform.manualChecks,
+            notes: platform.notes,
+            sources: platform.sources,
+            catalogVersion: platform.catalogVersion,
             downloadNotice: platform.downloadNotice,
           }
         })

@@ -8,7 +8,9 @@ import { PLATFORMS, PLATFORM_KEYS } from './platforms.js'
 import { normalizeBrandGene, primaryColor } from './brand.js'
 import { listSystemLayouts, extractLayoutTerm } from './materials.js'
 import { detectPlatform, parseProductLink } from './linkparser.js'
+import { categoryChoices } from './category.js'
 import { validateAspectRatio, validatePixelSize } from './size.js'
+import { validateGenerationConfig, validateOutput } from '../platform-kit/index.js'
 import { MINIMAX_PRICING, PRICING_NOTE, estimateTaskCost } from './pricing.js'
 import { packageTask } from './zip.js'
 
@@ -53,11 +55,23 @@ export function createWorkbench(ctx, suite, store, options = {}) {
         return {
           key,
           label: platform.label,
+          labelZh: platform.labelZh,
+          region: platform.region,
           defaultLanguage: platform.defaultLanguage,
           mainRatio: platform.mainRatio,
+          allowedRatios: platform.allowedRatios,
+          ratioSpecs: platform.ratioSpecs,
           aPlus: platform.aPlus,
+          detailGroup: platform.detailGroup,
           types: platform.types,
+          style: platform.style,
+          mainImage: platform.mainImage,
+          notes: platform.notes,
+          manualChecks: platform.manualChecks,
+          sources: platform.sources,
+          catalogVersion: platform.catalogVersion,
           downloadNotice: platform.downloadNotice,
+          categories: categoryChoices(key),
         }
       }),
       brands,
@@ -77,6 +91,12 @@ export function createWorkbench(ctx, suite, store, options = {}) {
         model: run.model,
         imageCount: run.imageCount ?? 0,
         createdAt: run.createdAt,
+        outputs: (run.outputs ?? []).map((output) => ({
+          kind: output.kind,
+          path: output.path,
+          width: output.width ?? null,
+          height: output.height ?? null,
+        })),
       })),
       pricing: { models: MINIMAX_PRICING, note: PRICING_NOTE },
       settings: {
@@ -102,6 +122,7 @@ export function createWorkbench(ctx, suite, store, options = {}) {
     const language = body.language || brand.language || platform.defaultLanguage
 
     let productInfo = body.productInfo ?? ''
+    if (body.category) productInfo = (productInfo ? productInfo + '\n' : '') + '所属类目：' + body.category
     let compliance = null
     if (body.sensitiveLibraryId || body.replaceLibraryId) {
       const libraries = await store.listLibraries()
@@ -136,10 +157,19 @@ export function createWorkbench(ctx, suite, store, options = {}) {
 
     const customSize = body.size ? validatePixelSize(body.size) : null
     const validRatio = body.aspectRatio ? validateAspectRatio(body.aspectRatio) : null
+    const platformCheck = validateGenerationConfig({
+      platform: platformKey,
+      type: body.type === 'combo' ? undefined : body.type,
+      count: body.type === 'combo' ? undefined : body.count,
+      types: body.type === 'combo' ? body.types : undefined,
+      aspectRatio: validRatio ?? undefined,
+      size: customSize ? `${customSize.width}x${customSize.height}` : undefined,
+    })
+    if (!platformCheck.ok) throw new Error(platformCheck.errors.join('；'))
+    const platformWarnings = [...platformCheck.warnings]
     let items = []
     if (body.type === 'combo' && body.types && typeof body.types === 'object') {
       const counts = body.types
-      const platformLabel = platformKey === 'Other' ? (body.platformName ?? 'Other') : platform.label
       const sizeFor = customSize ? { size: `${customSize.width}x${customSize.height}` } : null
       const mapDims = (built, kind) => built.map((item) => ({
         ...item,
@@ -149,7 +179,7 @@ export function createWorkbench(ctx, suite, store, options = {}) {
       for (const kind of ['whiteBg', 'scene', 'closeUp', 'closeUpWhite']) {
         const count = limit(counts[kind])
         if (!count) continue
-        const built = suite.buildItems({ type: kind, count, language, productInfo, brand, platform: platformLabel, layoutBlock: layoutBlockOf(layout), noText: Boolean(body.noText) })
+        const built = suite.buildItems({ type: kind, count, language, productInfo, brand, platform: platformKey, layoutBlock: layoutBlockOf(layout), noText: Boolean(body.noText) })
         items.push(...mapDims(built, kind))
       }
       const spCount = limit(counts.sellPoint)
@@ -166,12 +196,12 @@ export function createWorkbench(ctx, suite, store, options = {}) {
           }
         }
         if (spPoints.length) {
-          const built = suite.buildItems({ type: 'sellPoint', points: spPoints, language, productInfo, brand, platform: platformLabel, layoutBlock: layoutBlockOf(layout), noText: Boolean(body.noText) })
+          const built = suite.buildItems({ type: 'sellPoint', points: spPoints, language, productInfo, brand, platform: platformKey, layoutBlock: layoutBlockOf(layout), noText: Boolean(body.noText) })
           items.push(...mapDims(built, 'sellPoint'))
         }
       }
       if (limit(counts.sizeChart, 1) > 0) {
-        items.push(suite.buildSizeChartItem({ widthLabel: body.widthLabel, heightLabel: body.heightLabel, title: body.title, brandColor: body.brandColor, brand }))
+        items.push(suite.buildSizeChartItem({ widthLabel: body.widthLabel, heightLabel: body.heightLabel, title: body.title, brandColor: body.brandColor, brand, platform: platformKey }))
       }
       const detailCount = limit(counts.detail)
       if (detailCount > 0) {
@@ -184,14 +214,14 @@ export function createWorkbench(ctx, suite, store, options = {}) {
             notes.push('详情图标题提取失败，已降级为无标题底图：' + String(error?.message ?? error))
           }
         }
-        const built = suite.buildItems({ type: 'detail', count: detailCount, points: detailPoints ?? [], productInfo, brand, platform: platformLabel, layoutBlock: layoutBlockOf(layout), noText: Boolean(body.noText) })
+        const built = suite.buildItems({ type: 'detail', count: detailCount, points: detailPoints ?? [], productInfo, brand, platform: platformKey, layoutBlock: layoutBlockOf(layout), noText: Boolean(body.noText) })
         items.push(...mapDims(built, 'detail'))
       }
       const aPlusCount = limit(counts.aPlus, 8)
       if (aPlusCount > 0) {
         try {
           const modules = await suite.planAPlusModules({ productInfo, moduleCount: aPlusCount })
-          items.push(...suite.buildAPlusItems({ modules, variants: variantsOf(body), brandColor: body.brandColor, brand }))
+          items.push(...suite.buildAPlusItems({ modules, variants: variantsOf(body), brandColor: body.brandColor, brand, platform: platformKey }))
         } catch (error) {
           notes.push('A+ 图跳过：' + String(error?.message ?? error))
         }
@@ -207,6 +237,7 @@ export function createWorkbench(ctx, suite, store, options = {}) {
           title: body.title,
           brandColor: body.brandColor,
           brand,
+          platform: platformKey,
         }),
       ]
     } else if (body.type === 'aPlus') {
@@ -219,6 +250,7 @@ export function createWorkbench(ctx, suite, store, options = {}) {
         variants: variantsOf(body),
         brandColor: body.brandColor,
         brand,
+        platform: platformKey,
       })
     } else {
       items = suite.buildItems({
@@ -228,7 +260,7 @@ export function createWorkbench(ctx, suite, store, options = {}) {
         language,
         productInfo,
         brand,
-        platform: platformKey === 'Other' ? (body.platformName ?? 'Other') : platform.label,
+        platform: platformKey,
         layoutBlock: layoutBlockOf(layout),
         noText: Boolean(body.noText),
       }).map((item) => ({
@@ -264,7 +296,39 @@ export function createWorkbench(ctx, suite, store, options = {}) {
       points: points?.map((point) => point.title) ?? [],
       compliance,
       estimate,
-      ...(notes.length ? { notes } : {}),
+      ...(notes.length || platformWarnings.length ? { notes: [...platformWarnings, ...notes] } : {}),
+    }
+  }
+
+  async function buildOutputReport(task) {
+    const platform = PLATFORMS[task.platform] ?? PLATFORMS.Other
+    const checks = []
+    for (const item of task.items ?? []) {
+      for (const output of item.outputs ?? []) {
+        let bytes = 0
+        try {
+          const stat = await fs.stat(path.join(workspaceDir, output.path))
+          bytes = stat.size
+        } catch {
+          continue
+        }
+        const report = validateOutput({ platform: task.platform, type: item.kind, width: output.width, height: output.height, bytes })
+        checks.push({ kind: item.kind, path: output.path, ok: report.ok, errors: report.errors, warnings: report.warnings })
+      }
+    }
+    const errors = checks.flatMap((check) => check.errors.map((message) => `${check.path}: ${message}`))
+    const warnings = checks.flatMap((check) => check.warnings.map((message) => `${check.path}: ${message}`))
+    return {
+      taskId: task.id,
+      platform: task.platform,
+      platformLabel: platform.labelZh ?? platform.label,
+      catalogVersion: platform.catalogVersion,
+      ok: errors.length === 0,
+      errors,
+      warnings,
+      manualChecks: platform.manualChecks,
+      downloadNotice: platform.downloadNotice,
+      checks,
     }
   }
 
@@ -288,6 +352,21 @@ export function createWorkbench(ctx, suite, store, options = {}) {
         await fs.mkdir(dir, { recursive: true })
         await fs.writeFile(path.join(dir, fileName), bytes)
         return json(res, 200, { path: `inputs/${fileName}` })
+      }
+      if (route === `${ROUTE_PREFIX}/history` && req.method === 'POST') {
+        const body = await readBody(req)
+        if (body.action === 'delete') {
+          const taskId = String(body.taskId ?? '')
+          if (!taskId) return json(res, 400, { error: '缺少任务编号。' })
+          const current = await suite.taskStatus(taskId)
+          if (current && current.status === 'running') {
+            return json(res, 409, { error: '任务仍在进行中，请完成后再删除历史记录。' })
+          }
+          await store.deleteHistory(taskId)
+          await suite.deleteTask(taskId)
+          return json(res, 200, { ok: true, taskId })
+        }
+        return json(res, 400, { error: '未知操作。' })
       }
       if (route === `${ROUTE_PREFIX}/generate` && req.method === 'POST') {
         return json(res, 200, await generate(await readBody(req)))
@@ -413,6 +492,37 @@ export function createWorkbench(ctx, suite, store, options = {}) {
           updatedAt: Date.now(),
         })
         return json(res, 200, { libraries: await store.listLibraries() })
+      }
+      if (route === `${ROUTE_PREFIX}/validate` && req.method === 'GET') {
+        const taskId = url.searchParams.get('taskId') ?? ''
+        const task = await suite.taskStatus(taskId)
+        if (!task) return json(res, 404, { error: '未找到该任务。' })
+        return json(res, 200, await buildOutputReport(task))
+      }
+      if (route === `${ROUTE_PREFIX}/zip` && req.method === 'GET') {
+        const taskId = url.searchParams.get('taskId') ?? url.searchParams.get('id') ?? ''
+        const task = await suite.taskStatus(taskId)
+        if (!task) return json(res, 404, { error: '未找到该任务，无法打包下载。' })
+        let packaged
+        try {
+          packaged = await packageTask(task, workspaceDir)
+        } catch (error) {
+          return json(res, 400, { error: String(error?.message ?? error) })
+        }
+        let data
+        try {
+          data = await fs.readFile(path.join(workspaceDir, packaged.path))
+        } catch {
+          return json(res, 404, { error: '图片文件不存在（可能已被清理），无法打包。' })
+        }
+        const filename = `ecom-suite-${task.id}.zip`
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Length': data.length,
+          'Content-Disposition': `attachment; filename="${filename}"`,
+          'Cache-Control': 'no-store',
+        })
+        return res.end(data)
       }
       if (route === `${ROUTE_PREFIX}/download` && req.method === 'POST') {
         const body = await readBody(req)
