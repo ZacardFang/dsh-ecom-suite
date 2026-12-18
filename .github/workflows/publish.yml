@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,10 +19,12 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           scope: '@zacardfang'
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - name: Verify package contents
         run: |
           node -e "const {execFileSync}=require('child_process'); const out=JSON.parse(execFileSync('npm',['pack','--dry-run','--json','--ignore-scripts']).toString()); const files=out[0].files.map(f=>f.path); if(!files.includes('platform-kit/data/platforms.json')) { console.error('platform-kit data missing from package'); process.exit(1) } console.log('package files:', files.length)"
       - name: Publish
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
