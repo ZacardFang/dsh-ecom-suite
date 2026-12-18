@@ -16,6 +16,10 @@
 
 ## 安装
 
+### 兼容的 DSH 版本
+
+本版本声明 `engines.dsh: ^0.3.0-rc.3`，兼容 DSH `0.3.0-rc.3`、`0.3.0-rc.4` 及后续 `0.3.x` 补丁版本（不含 `0.4`）。
+
 ### 从 GitHub Packages 安装
 
 1. 在 GitHub 生成 Personal Access Token（classic），勾选 `read:packages`（若仓库为私有，同时勾选 `repo`）。
@@ -31,7 +35,7 @@
 3. 打开 DSH 的 **插件 → 添加插件**，安装源选择自定义地址 `https://npm.pkg.github.com`，输入：
 
    ```
-   @zacardfang/dsh-ecom-suite@0.3.0
+   @zacardfang/dsh-ecom-suite@0.3.1
    ```
 
 4. 安装完成后，打开侧边栏「电商套图」进入工作台，在「模型设置」中完成模型与凭据配置。

@@ -32,12 +32,12 @@ Write-Host 'No DSH restart is needed: pnpm reads this file for the next install.
 $pnpm = Get-Command pnpm -ErrorAction SilentlyContinue
 if ($null -ne $pnpm) {
   Write-Host 'Checking the package with pnpm...'
-  & pnpm view '@zacardfang/dsh-ecom-suite@0.3.0' version --registry=https://npm.pkg.github.com
+  & pnpm view '@zacardfang/dsh-ecom-suite@0.3.1' version --registry=https://npm.pkg.github.com
   if ($LASTEXITCODE -eq 0) {
-    Write-Host 'OK. In DSH: Plugins -> Add plugin -> custom source https://npm.pkg.github.com -> @zacardfang/dsh-ecom-suite@0.3.0' -ForegroundColor Green
+    Write-Host 'OK. In DSH: Plugins -> Add plugin -> custom source https://npm.pkg.github.com -> @zacardfang/dsh-ecom-suite@0.3.1' -ForegroundColor Green
   } else {
     Write-Warning 'Check failed. Confirm the PAT has read:packages, is not expired, and is a classic token.'
   }
 } else {
-  Write-Host 'pnpm is not on PATH. Open DSH now; it reads the same .npmrc. Use custom source https://npm.pkg.github.com and package @zacardfang/dsh-ecom-suite@0.3.0.'
+  Write-Host 'pnpm is not on PATH. Open DSH now; it reads the same .npmrc. Use custom source https://npm.pkg.github.com and package @zacardfang/dsh-ecom-suite@0.3.1.'
 }
