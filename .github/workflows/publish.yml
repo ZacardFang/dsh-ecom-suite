@@ -27,4 +27,17 @@ jobs:
         run: |
           node -e "const {execFileSync}=require('child_process'); const out=JSON.parse(execFileSync('npm',['pack','--dry-run','--json','--ignore-scripts']).toString()); const files=out[0].files.map(f=>f.path); if(!files.includes('platform-kit/data/platforms.json')) { console.error('platform-kit data missing from package'); process.exit(1) } console.log('package files:', files.length)"
       - name: Publish
-        run: npm publish --provenance --access public
+        shell: bash
+        run: |
+          set +e
+          npm publish --provenance --access public > /tmp/npm-publish.log 2>&1
+          code=$?
+          cat /tmp/npm-publish.log
+          if [ "$code" -ne 0 ]; then
+            echo "npm CLI: $(npm --version)"
+            echo "::error::npm publish failed with exit code $code"
+            tail -n 25 /tmp/npm-publish.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$code"
+          fi
