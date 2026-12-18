@@ -1,4 +1,4 @@
-name: Publish package to GitHub Packages
+name: Publish package to npm
 
 on:
   push:
@@ -11,15 +11,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: https://npm.pkg.github.com
+          registry-url: https://registry.npmjs.org
           scope: '@zacardfang'
+      - name: Verify package contents
+        run: |
+          node -e "const {execFileSync}=require('child_process'); const out=JSON.parse(execFileSync('npm',['pack','--dry-run','--json','--ignore-scripts']).toString()); const files=out[0].files.map(f=>f.path); if(!files.includes('platform-kit/data/platforms.json')) { console.error('platform-kit data missing from package'); process.exit(1) } console.log('package files:', files.length)"
       - name: Publish
-        run: npm publish
+        run: npm publish --access public
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

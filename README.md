@@ -20,35 +20,19 @@
 
 本版本声明 `engines.dsh: ^0.3.0-rc.3`，兼容 DSH `0.3.0-rc.3`、`0.3.0-rc.4` 及后续 `0.3.x` 补丁版本（不含 `0.4`）。
 
-### 从 GitHub Packages 安装
+### 从 npm 安装（推荐）
 
-1. 在 GitHub 生成 Personal Access Token（classic），勾选 `read:packages`（若仓库为私有，同时勾选 `repo`）。
-2. 在 `~/.npmrc` 中添加：
-
-   ```ini
-   @zacardfang:registry=https://npm.pkg.github.com
-   //npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
-   ```
-
-   并设置环境变量 `GITHUB_TOKEN=你的Token`（注意不要把 Token 提交到代码仓库）。
-
-3. 打开 DSH 的 **插件 → 添加插件**，安装源选择自定义地址 `https://npm.pkg.github.com`，输入：
+1. 打开 DSH 的 **插件 → 添加插件**。
+2. 安装源选择 **npm 官方源**。如果使用中国大陆镜像，可在镜像同步该版本后选择 **中国大陆镜像源**；提示找不到版本时改用 npm 官方源。
+3. 输入：
 
    ```
-   @zacardfang/dsh-ecom-suite@0.3.2
+   @zacardfang/dsh-ecom-suite@0.3.3
    ```
 
-4. 安装完成后，打开侧边栏「电商套图」进入工作台，在「模型设置」中完成模型与凭据配置。
+4. 安装完成后打开侧边栏「电商套图」，在「模型设置」中完成模型与凭据配置。
 
-#### Windows 同事快捷配置（PAT）
-
-在 PowerShell 中运行一次下面的命令，按提示粘贴自己的 GitHub classic PAT（带 `read:packages`，输入隐藏不回显）：
-
-```powershell
-irm https://raw.githubusercontent.com/ZacardFang/dsh-ecom-suite/main/scripts/setup-windows-github-packages.ps1 | iex
-```
-
-脚本只把 `@zacardfang:registry=https://npm.pkg.github.com` 和 `_authToken` 写入当前用户的 `%USERPROFILE%\.npmrc`（已有其他配置会保留，相同两行会替换）；随后用 pnpm 检查包是否可读。无需重启 DSH，再按上面的步骤选择自定义安装源安装即可。PAT 是个人凭据，不要共用或提交到仓库；如机器上有 pnpm，脚本末尾会打印检查结果。
+npm 公共包不需要 PAT、`.npmrc` 鉴权或登录。Windows 首次安装若提示 `sharp` 的构建脚本被 pnpm 拦截，点「允许这些脚本并重试」即可。之前装过 GitHub Packages 或 GitHub 归档链接版本的，请先在插件页移除旧版本，再安装 npm 版本。
 
 ## 模型与凭据
 

@@ -1,10 +1,11 @@
 {
   "name": "@zacardfang/dsh-ecom-suite",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "type": "module",
   "description": "E-commerce product image suite workbench and agent tools (capability-based models: DSH text/vision + multi-vendor image adapters)",
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
   },
   "repository": {
     "type": "git",
