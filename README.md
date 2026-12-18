@@ -27,7 +27,7 @@
 3. 输入：
 
    ```
-   @zacardfang/dsh-ecom-suite@0.3.3
+   @zacardfang/dsh-ecom-suite@0.3.4
    ```
 
 4. 安装完成后打开侧边栏「电商套图」，在「模型设置」中完成模型与凭据配置。

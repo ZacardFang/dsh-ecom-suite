@@ -1,6 +1,6 @@
 {
   "name": "@zacardfang/dsh-ecom-suite",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "type": "module",
   "description": "E-commerce product image suite workbench and agent tools (capability-based models: DSH text/vision + multi-vendor image adapters)",
   "publishConfig": {
