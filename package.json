@@ -2,7 +2,7 @@
   "name": "@zacardfang/dsh-ecom-suite",
   "version": "0.3.5",
   "type": "module",
-  "description": "E-commerce product image suite workbench and agent tools (capability-based models: DSH text/vision + multi-vendor image adapters)",
+  "description": "E-commerce product image suite for DSH: white-background, selling-point, scene, close-up, size-chart, detail and A+ images with per-platform rules, brand and compliance libraries, a workbench and agent tools.",
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "access": "public"
@@ -32,7 +32,8 @@
     "icon.svg",
     "tests",
     "README.md",
-    "platform-kit"
+    "platform-kit",
+    "assets"
   ],
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.20.1",
@@ -59,5 +60,18 @@
     "test:platform-kit": "node platform-kit/tests/platform-kit.test.mjs",
     "test:models": "node tests/model-config-test.mjs",
     "test": "node tests/mock-pipeline-test.mjs && node tests/model-config-test.mjs && node platform-kit/tests/platform-kit.test.mjs"
-  }
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "ecommerce",
+    "product-image",
+    "image-generation",
+    "amazon",
+    "tiktok-shop",
+    "taobao",
+    "douyin",
+    "pinduoduo"
+  ],
+  "license": "MIT"
 }

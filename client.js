@@ -1196,14 +1196,14 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // Sidebar row glyph: monochrome line version of the bundle icon — a shopping bag carrying a picture glyph.
+    // Sidebar panel icon: 16x16 glyph matching the built-in product icons' fill and stroke weight.
     function SuiteIcon({ size }) {
       const s = size || 16
-      return h('svg', { viewBox: '0 0 24 24', width: s, height: s, 'aria-hidden': true, style: { display: 'block' } },
-        h('path', { d: 'M8.6 9V7.4a3.4 3.4 0 0 1 6.8 0V9', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' }),
-        h('rect', { x: 4, y: 8.4, width: 16, height: 12, rx: 2.8, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8 }),
-        h('circle', { cx: 16, cy: 12.2, r: 1.05, fill: 'currentColor' }),
-        h('path', { d: 'M6.2 18.2l3.3-3.8c.3-.34.83-.34 1.13 0l2.2 2.5 1.02-1.02c.32-.32.84-.32 1.16 0l2.05 2.32', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+      return h('svg', { viewBox: '0 0 16 16', width: s, height: s, 'aria-hidden': true, fill: 'none', style: { display: 'block' } },
+        h('path', { d: 'M5.35 5.9V4.55C5.35 3.14 6.445 2 7.8 2H8.2C9.555 2 10.65 3.14 10.65 4.55V5.9', fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round' }),
+        h('rect', { x: 1.55, y: 5.35, width: 12.9, height: 9, rx: 2.1, fill: 'none', stroke: 'currentColor', strokeWidth: 1.45 }),
+        h('circle', { cx: 11, cy: 8.15, r: 0.95, fill: 'currentColor' }),
+        h('path', { d: 'M3.45 12.1L5.55 9.65C5.82 9.34 6.28 9.34 6.55 9.65L8.05 11.37L8.85 10.57C9.12 10.3 9.55 10.3 9.82 10.57L11.55 12.55', fill: 'none', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }),
       )
     }
 
